@@ -197,6 +197,17 @@
   .picked .nm, .results .nm { font-weight: bold; }
   .picked .pf, .results .pf { color: var(--muted); font-size: 0.8rem; flex: 1; }
   .picked button { padding: 2px 9px; }
+  .picked .handle {
+    cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+    font-size: 1.3rem; line-height: 1; color: var(--muted);
+    padding: 4px 8px; margin: -4px 0 -4px -6px; border-radius: 4px;
+  }
+  .picked .handle:focus-visible { outline: 2px solid var(--accent); }
+  .picked li.dragging {
+    background: var(--region-bg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    position: relative; z-index: 1;
+  }
+  .picked li.dragging .handle { cursor: grabbing; color: var(--accent); }
   .results .kn { color: var(--muted); font-size: 0.75rem; }
   .results .tags { display: block; font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
   .results .info { flex: 1; min-width: 0; }
@@ -791,9 +802,9 @@ function norm(s) {
 function renderPicked() {
   const n = STATIONS.length;
   document.getElementById("picked").innerHTML = STATIONS.map((st, i) => `
-    <li><span class="nm">${esc(st.name)}</span><span class="pf">${esc(st.region)}</span>
-      <button type="button" data-act="up" data-i="${i}" ${i === 0 ? "disabled" : ""} aria-label="上へ">↑</button>
-      <button type="button" data-act="down" data-i="${i}" ${i === n - 1 ? "disabled" : ""} aria-label="下へ">↓</button>
+    <li data-i="${i}"><span class="handle" tabindex="0" role="button"
+        aria-label="${esc(st.name)}を並べ替え（ドラッグ、またはキーボードの↑↓）">≡</span>
+      <span class="nm">${esc(st.name)}</span><span class="pf">${esc(st.region)}</span>
       <button type="button" data-act="del" data-i="${i}" ${n === 1 ? "disabled" : ""} aria-label="削除">✕</button></li>`).join("");
 }
 
@@ -865,12 +876,86 @@ document.getElementById("picked").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-act]");
   if (!b) return;
   const i = +b.dataset.i;
-  if (b.dataset.act === "up" && i > 0) [STATIONS[i - 1], STATIONS[i]] = [STATIONS[i], STATIONS[i - 1]];
-  if (b.dataset.act === "down" && i < STATIONS.length - 1) [STATIONS[i + 1], STATIONS[i]] = [STATIONS[i], STATIONS[i + 1]];
   if (b.dataset.act === "del" && STATIONS.length > 1) STATIONS.splice(i, 1);
   pickerDirty = true;
   renderPicked();
   renderResults();
+});
+
+// ---- ≡ をドラッグして並べ替え（マウスとタッチの両方で動くよう pointer イベントを使う） ----
+const pickedEl = document.getElementById("picked");
+let drag = null;
+let autoScroll = 0;
+
+pickedEl.addEventListener("pointerdown", ev => {
+  const handle = ev.target.closest(".handle");
+  if (!handle || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+  ev.preventDefault();
+  const li = handle.closest("li");
+  drag = { li, id: ev.pointerId, y: ev.clientY };
+  try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* 取れなくてもドラッグは続ける */ }
+  li.classList.add("dragging");
+});
+
+// 指の位置に合わせて、ドラッグ中の行を他の行の間へ動かす
+function moveDragged(clientY) {
+  const others = [...pickedEl.children].filter(li => li !== drag.li);
+  const before = others.find(li => {
+    const r = li.getBoundingClientRect();
+    return clientY < r.top + r.height / 2;
+  });
+  if (before) {
+    if (drag.li.nextElementSibling !== before) pickedEl.insertBefore(drag.li, before);
+  } else if (pickedEl.lastElementChild !== drag.li) {
+    pickedEl.appendChild(drag.li);
+  }
+}
+
+// 画面の上下の端に近づいたら自動でスクロール
+function scrollStep() {
+  if (!drag || !autoScroll) { autoScroll = 0; return; }
+  picker.scrollTop += autoScroll;
+  moveDragged(drag.y);
+  requestAnimationFrame(scrollStep);
+}
+
+pickedEl.addEventListener("pointermove", ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.y = ev.clientY;
+  moveDragged(ev.clientY);
+  const edge = 70, h = window.innerHeight;
+  const speed = ev.clientY < edge ? -8 : ev.clientY > h - edge ? 8 : 0;
+  if (speed && !autoScroll) { autoScroll = speed; requestAnimationFrame(scrollStep); }
+  else autoScroll = speed;
+});
+
+function endDrag(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.li.classList.remove("dragging");
+  drag = null;
+  autoScroll = 0;
+  const order = [...pickedEl.children].map(li => STATIONS[+li.dataset.i]);
+  if (order.some((st, i) => st !== STATIONS[i])) {
+    STATIONS = order;
+    pickerDirty = true;
+  }
+  renderPicked();
+}
+pickedEl.addEventListener("pointerup", endDrag);
+pickedEl.addEventListener("pointercancel", endDrag);
+
+// キーボードでも並べ替えできるように（≡ にフォーカスして ↑↓）
+pickedEl.addEventListener("keydown", ev => {
+  const handle = ev.target.closest(".handle");
+  if (!handle || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) return;
+  ev.preventDefault();
+  const i = +handle.closest("li").dataset.i;
+  const j = ev.key === "ArrowUp" ? i - 1 : i + 1;
+  if (j < 0 || j >= STATIONS.length) return;
+  [STATIONS[i], STATIONS[j]] = [STATIONS[j], STATIONS[i]];
+  pickerDirty = true;
+  renderPicked();
+  pickedEl.children[j].querySelector(".handle").focus();
 });
 document.getElementById("results").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-add]");
