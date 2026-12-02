@@ -173,6 +173,9 @@
   .chart-title .chart-name { color: var(--fg); font-weight: 600; margin-right: 4px; }
   .chart-title .item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
   .chart-title .sw { align-self: center; }
+  .chart-title .wlegend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 0.75rem; margin-left: auto; }
+  .chart-title .wlegend .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 3px; }
+  .chart-title .wlegend .item { align-items: center; gap: 0; }
   .chart-title .swatch { width: 10px; height: 10px; border-radius: 2px; align-self: center; }
   .chart-title .value { font-size: 1.15rem; font-weight: bold; color: var(--fg); font-variant-numeric: tabular-nums; }
   .chart svg.plot { display: block; width: 100%; touch-action: pan-y; }
@@ -390,14 +393,25 @@ function fmt(v, digits) {
   return digits === undefined ? String(v) : Number(v).toFixed(digits);
 }
 
+// 風速による矢印の色（表とグラフで共通）
+const WIND_COLORS = [
+  { max: 2, color: "#3c8ce0", label: "2未満" },
+  { max: 5, color: "#34c759", label: "2〜5" },
+  { max: 10, color: "#ff9f0a", label: "5〜10" },
+  { max: Infinity, color: "#ff3b30", label: "10以上" },
+];
+function windColor(speed) {
+  return speed === null ? "#888" : WIND_COLORS.find(w => speed < w.max).color;
+}
+const ARROW_PATH = "M12 2 L19 21 L12 16 L5 21 Z";   // 24×24 の中で上向きの矢印
+
 function windCell(dir, speed) {
   if (dir === null) return '<span class="na">-</span>';
   if (dir === 0) return '<span class="label">静穏</span>';
   // 矢印は風が吹いていく方向を指す（北風なら下向き）
   const rot = dir * 22.5 + 180;
-  const color = speed === null ? "#888" : speed < 2 ? "#3c8ce0" : speed < 5 ? "#34c759" : speed < 10 ? "#ff9f0a" : "#ff3b30";
   return `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(${rot} 12 12)">` +
-         `<path d="M12 2 L19 21 L12 16 L5 21 Z" fill="${color}"/></g></svg>` +
+         `<path d="${ARROW_PATH}" fill="${windColor(speed)}"/></g></svg>` +
          `<span class="label">${DIRS[dir]}</span>`;
 }
 
@@ -475,7 +489,7 @@ const CHARTS = [
   { title: "風速", unit: "m/s", digits: 1, zero: true, minMax: 3, series: [
       { key: "wind", label: "風速" },
       { key: "gust", label: "日最大瞬間", dash: "6 4", dirKey: "gustDirection" } ] },
-  { title: "風向", type: "dir", color: "#2a9d5c", series: [{ key: "windDirection" }] },
+  { title: "風向", type: "arrows", series: [{ key: "windDirection", speedKey: "wind" }] },
   { title: "10分間降水量", unit: "mm", digits: 1, type: "bar", zero: true, minMax: 1, color: "#3c7be0",
     series: [{ key: "precipitation10m" }] },
   { title: "積算降水量", unit: "mm", digits: 1, zero: true, minMax: 1, series: [
@@ -497,7 +511,6 @@ const CHARTS = [
       { key: "pressure", label: "現地" },
       { key: "normalPressure", label: "海面", dash: "6 4" } ] },
 ];
-const DIR_TICKS = { 0: "", 4: "東", 8: "南", 12: "西", 16: "北" };
 
 // "YYYYMMDDHHmmss"（日本時間）→ ミリ秒（日本時間をUTCとみなして扱う）
 function keyToMs(k) {
@@ -556,7 +569,7 @@ function swatchSvg(s) {
 
 function fmtValue(spec, p) {
   if (!p || p.v === null) return "-";
-  if (spec.type === "dir") return DIRS[p.v];
+  if (spec.type === "arrows") return DIRS[p.v];
   let s = Number(p.v).toFixed(spec.digits);
   if (p.d) s += `（${DIRS[p.d]}）`;
   return s;
@@ -567,9 +580,9 @@ function drawCharts() {
   box.innerHTML = "";
   charts = [];
   const { start, end, rows } = chartData;
-  const W = Math.max(280, box.clientWidth - 32), H = 130;
+  const W = Math.max(280, box.clientWidth - 32);
   const m = { l: 44, r: 10, t: 8, b: 22 };
-  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const pw = W - m.l - m.r;
   const x = t => m.l + (t - start) / (end - start) * pw;
 
   for (const spec of CHARTS) {
@@ -577,13 +590,16 @@ function drawCharts() {
     const series = spec.series.map((s, k) => ({
       ...s,
       color: spec.series.length === 1 ? spec.color : `var(--s${k + 1})`,
-      pts: rows.map(r => ({ t: r.t, v: val(r.o, s.key), d: s.dirKey ? val(r.o, s.dirKey) : null })),
+      pts: rows.map(r => ({ t: r.t, v: val(r.o, s.key), d: s.dirKey ? val(r.o, s.dirKey) : null,
+                            sp: s.speedKey ? val(r.o, s.speedKey) : null })),
     })).filter(s => s.pts.some(p => p.v !== null));
     if (!series.length) continue; // この地点で観測していない項目は出さない
 
+    const H = spec.type === "arrows" ? 62 : 130;
+    const ph = H - m.t - m.b;
     let ticks;
-    if (spec.type === "dir") {
-      ticks = [0, 4, 8, 12, 16];
+    if (spec.type === "arrows") {
+      ticks = [];
     } else {
       const vals = series.flatMap(s => s.pts.map(p => p.v)).filter(v => v !== null);
       let lo = Math.min(...vals), hi = Math.max(...vals);
@@ -593,16 +609,21 @@ function drawCharts() {
       ticks = niceTicks(lo, hi);
     }
     const y0 = ticks[0], y1 = ticks[ticks.length - 1];
-    const y = v => m.t + ph - (v - y0) / (y1 - y0) * ph;
+    const y = spec.type === "arrows" ? () => m.t + ph / 2 : v => m.t + ph - (v - y0) / (y1 - y0) * ph;
 
     // 見出し（＝凡例＋カーソル位置の値）
     const multi = series.length > 1;
-    let head = multi ? `<span class="chart-name">${spec.title}</span>`
+    let head = multi || !spec.color ? `<span class="chart-name">${spec.title}</span>`
                      : `<span class="swatch" style="background:${spec.color}"></span><span class="chart-name">${spec.title}</span>`;
     for (const s of series) {
       head += `<span class="item">${multi ? swatchSvg(s) + `<span>${s.label}</span>` : ""}<span class="value"></span></span>`;
     }
     if (spec.unit) head += `<span class="unit">${spec.unit}</span>`;
+    if (spec.type === "arrows") {
+      // 矢印の色の凡例（風速）
+      head += `<span class="wlegend">色＝風速(m/s):` + WIND_COLORS.map(w =>
+        `<span class="item"><span class="swatch" style="background:${w.color}"></span>${w.label}</span>`).join("") + `</span>`;
+    }
 
     const wrap = document.createElement("div");
     wrap.className = "chart";
@@ -616,7 +637,7 @@ function drawCharts() {
     for (const tv of ticks) {
       el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(tv), y2: y(tv) }, svg);
       el("text", { x: m.l - 6, y: y(tv) + 4, "text-anchor": "end" }, svg).textContent =
-        spec.type === "dir" ? DIR_TICKS[tv] : tv;
+        tv;
     }
     // 時刻の目盛り（3時間ごと）
     const firstTick = Math.ceil(start / 10800000) * 10800000;
@@ -633,10 +654,19 @@ function drawCharts() {
           const top = y(p.v), h = y(y0) - top;
           el("rect", { x: x(p.t) - bw / 2, y: top, width: bw, height: Math.max(h, 1), rx: Math.min(2, bw / 2), style: `fill:${s.color}` }, svg);
         }
-      } else if (spec.type === "dir") {
+      } else if (spec.type === "arrows") {
+        // 1時間ごと（正時）の風向を矢印で並べる。矢印は風が吹いていく方向を指す
+        const size = Math.min(18, pw / 24 * 1.3); // 矢印は細いので間隔より少し大きくても重ならない
+        const cy = y();
+        el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: m.t + ph, y2: m.t + ph }, svg);
         for (const p of s.pts) {
-          if (!p.v) continue; // 静穏(0)と欠測は打たない
-          el("circle", { cx: x(p.t), cy: y(p.v), r: 2.5, style: `fill:${s.color}` }, svg);
+          if (p.t % 3600000 !== 0 || p.v === null) continue;
+          if (p.v === 0) { // 静穏
+            el("circle", { cx: x(p.t), cy, r: 2.5, fill: "none", stroke: "#888", "stroke-width": 1.5 }, svg);
+            continue;
+          }
+          const g = el("g", { transform: `translate(${x(p.t) - size / 2} ${cy - size / 2}) scale(${size / 24}) rotate(${p.v * 22.5 + 180} 12 12)` }, svg);
+          el("path", { d: ARROW_PATH, fill: windColor(p.sp) }, g);
         }
       } else {
         // 欠測や時間の空きがあるところは線を切る
@@ -699,7 +729,7 @@ function setCursor(t) {
         if (near) p = near;
       }
       s.valueEl.textContent = fmtValue(c.spec, p);
-      const visible = show && p.v !== null && !(c.spec.type === "dir" && p.v === 0);
+      const visible = show && p.v !== null && c.spec.type !== "arrows";
       if (visible) {
         s.dot.setAttribute("cx", c.x(p.t));
         s.dot.setAttribute("cy", c.y(p.v));
