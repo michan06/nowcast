@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>アメダスデータ表示</title>
+<!-- 数字用フォント（数字の幅がそろう） -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400..700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #ffffff;
@@ -45,6 +49,7 @@
     background: var(--bg);
     color: var(--fg);
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    font-weight: 500;
   }
   header {
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -106,13 +111,14 @@
     white-space: nowrap;
   }
   tbody tr.data:hover { background: var(--row-hover); }
-  tr.region td {
-    background: var(--region-bg);
-    text-align: left;
-    font-size: 0.8rem;
-    font-weight: bold;
-    padding: 4px 10px;
-    color: var(--muted);
+  /* 表の数値は横幅そのままで縦だけ1.2倍に伸ばす */
+  td .num { display: inline-block; transform: scaleY(1.2); }
+  /* 数字は幅のそろったフォントで（日本語フォントは数字の幅がそろわないことがある） */
+  td .num, td.time, .chart-title .value, .updated, .panel-head .cursor-time {
+    font-family: "Roboto Condensed", "Segoe UI", -apple-system, sans-serif;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
   }
   /* 地点名列は横スクロールしても固定 */
   th:first-child, td.name {
@@ -131,7 +137,6 @@
     width: 44px;
     padding: 6px 10px;
   }
-  td.temp { font-size: 1.7rem; }
   td.maxmin { padding: 0 6px; font-size: 1.15rem; text-align: center; }
   .max, .min { display: block; padding: 4px 0; }
   .max { color: #e0543c; border-bottom: 1px solid var(--line); }
@@ -179,7 +184,7 @@
   .chart-title .swatch { width: 10px; height: 10px; border-radius: 2px; align-self: center; }
   .chart-title .value { font-size: 1.15rem; font-weight: bold; color: var(--fg); font-variant-numeric: tabular-nums; }
   .chart svg.plot { display: block; width: 100%; touch-action: pan-y; }
-  .chart svg.plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart svg.plot text { font-weight: 600; fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .chart .grid { stroke: var(--line); stroke-width: 1; }
   .chart .cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
   .chart .dot { stroke: var(--bg); stroke-width: 2; }
@@ -224,7 +229,6 @@
     .panel-head { top: 0; border-radius: 0; }
     header { font-size: 1.25rem; }
     td { font-size: 1.2rem; }
-    td.temp { font-size: 1.4rem; }
     td.maxmin { font-size: 0.95rem; }
   }
 </style>
@@ -401,7 +405,8 @@ function val(obs, key) {
 
 function fmt(v, digits) {
   if (v === null) return '<span class="na">-</span>';
-  return digits === undefined ? String(v) : Number(v).toFixed(digits);
+  const s = digits === undefined ? String(v) : Number(v).toFixed(digits);
+  return `<span class="num">${s}</span>`;
 }
 
 // 風速による矢印の色（表とグラフで共通）
@@ -432,12 +437,7 @@ let updateSeq = 0;        // 古い更新の結果で上書きしないための
 function render(list, results) {
   shownStations = list;
   let html = "";
-  let region = "";
   list.forEach((st, i) => {
-    if (st.region !== region) {
-      region = st.region;
-      html += `<tr class="region"><td colspan="11">${esc(region)}</td></tr>`;
-    }
     const o = results[i];
     const time = o ? `${o.time.slice(8, 10)}:${o.time.slice(10, 12)}` : "-";
     const speed = val(o, "wind");
