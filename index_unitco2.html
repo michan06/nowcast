@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CO2 ログビューア</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --border: #e2e2de;
+  --text: #191919;
+  --text2: #666666;
+  --grid: #ececea;
+  --co2: #257de0;
+  --temp: #f47230;
+  --hum: #00b894;
+  --good: #0a7d24;
+  --warn: #a86b00;
+  --bad: #c62828;
+  --good-bg: #e3f4e6;
+  --warn-bg: #fdf1d6;
+  --bad-bg: #fde4e4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface: #191919;
+    --border: #2e2e2e;
+    --text: #efefef;
+    --text2: #9c9c9c;
+    --grid: #2a2a2a;
+    --co2: #338ced;
+    --temp: #e76624;
+    --hum: #00a888;
+    --good: #5cd27a;
+    --warn: #f2b84b;
+    --bad: #f07272;
+    --good-bg: #16301c;
+    --warn-bg: #3a2c10;
+    --bad-bg: #3d1818;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111; --surface: #191919; --border: #2e2e2e; --text: #efefef; --text2: #9c9c9c;
+  --grid: #2a2a2a; --co2: #338ced; --temp: #e76624; --hum: #00a888;
+  --good: #5cd27a; --warn: #f2b84b; --bad: #f07272;
+  --good-bg: #16301c; --warn-bg: #3a2c10; --bad-bg: #3d1818;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  font-size: 15px; line-height: 1.5;
+}
+main { max-width: 1000px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+.sub { color: var(--text2); font-size: 13px; margin: 0 0 16px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.seg { display: inline-flex; max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.seg button { border: 0; background: none; color: var(--text); padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap; flex: none; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--co2); color: #fff; }
+.btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.toolbar label { color: var(--text2); font-size: 14px; display: inline-flex; gap: 4px; align-items: center; }
+.spacer { flex: 1; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.tile .k { color: var(--text2); font-size: 13px; }
+.tile .v { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .v small { font-size: 14px; font-weight: 400; color: var(--text2); margin-left: 2px; }
+.badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; font-weight: 600; }
+.badge.good { color: var(--good); background: var(--good-bg); }
+.badge.warn { color: var(--warn); background: var(--warn-bg); }
+.badge.bad  { color: var(--bad);  background: var(--bad-bg); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 14px 8px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; margin: 0 0 6px; }
+.card h2 span { color: var(--text2); font-weight: 400; font-size: 13px; }
+.chart { position: relative; height: 260px; }
+.chart.small { height: 180px; }
+#msg { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; display: none; }
+#msg.err { display: block; background: var(--bad-bg); color: var(--bad); }
+#msg.info { display: block; background: var(--surface); color: var(--text2); border: 1px solid var(--border); }
+details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+summary { cursor: pointer; font-weight: 600; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+.form label { display: flex; flex-direction: column; font-size: 13px; color: var(--text2); gap: 3px; }
+.form input { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); min-width: 0; }
+.note { font-size: 12px; color: var(--text2); margin: 8px 0 0; }
+.tablewrap { max-height: 320px; overflow: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--text2); font-weight: 500; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CO2 ログビューア</h1>
+  <p class="sub">M5AtomS3 + Unit CO2 が GitHub に記録したデータを表示します</p>
+
+  <details id="settings">
+    <summary>接続設定</summary>
+    <div class="form">
+      <label>オーナー（GitHubユーザー名）<input id="owner" autocomplete="off"></label>
+      <label>リポジトリ名<input id="repo" placeholder="co2-data" autocomplete="off"></label>
+      <label>ブランチ<input id="branch" placeholder="main" autocomplete="off"></label>
+      <label>トークン（読み取り専用）<input id="token" type="password" autocomplete="off"></label>
+    </div>
+    <p class="note">設定はこのブラウザの中だけに保存されます。トークンは「Contents: Read-only」だけを許可したものを使ってください。</p>
+    <p><button class="btn" id="save">保存して読み込む</button></p>
+  </details>
+
+  <div class="toolbar">
+    <div class="seg" id="range">
+      <button data-hours="1">1時間</button>
+      <button data-hours="3">3時間</button>
+      <button data-hours="12">半日</button>
+      <button data-hours="24" aria-pressed="true">24時間</button>
+      <button data-hours="72">3日</button>
+      <button data-hours="168">7日</button>
+      <button data-hours="720">30日</button>
+    </div>
+    <button class="btn" id="reload">更新</button>
+    <span class="spacer"></span>
+    <label><input type="checkbox" id="auto" checked> 5分ごとに自動更新</label>
+  </div>
+
+  <div id="msg"></div>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">現在の CO2</div><div class="v" id="t-co2">–</div><div id="t-co2-badge"></div></div>
+    <div class="tile"><div class="k">期間の平均 / 最大</div><div class="v" id="t-co2-avg">–</div><div class="k" id="t-co2-max"></div></div>
+    <div class="tile"><div class="k">気温</div><div class="v" id="t-temp">–</div></div>
+    <div class="tile"><div class="k">湿度</div><div class="v" id="t-hum">–</div></div>
+  </div>
+
+  <div class="card"><h2>CO2 <span>ppm（点線: 1000 換気推奨 / 1500 要換気）</span></h2><div class="chart"><canvas id="c-co2"></canvas></div></div>
+  <div class="card"><h2>気温 <span>°C</span></h2><div class="chart small"><canvas id="c-temp"></canvas></div></div>
+  <div class="card"><h2>湿度 <span>%</span></h2><div class="chart small"><canvas id="c-hum"></canvas></div></div>
+
+  <details>
+    <summary>データ表（新しい順）</summary>
+    <p><button class="btn" id="csv">表示中のデータを CSV で保存</button></p>
+    <div class="tablewrap"><table><thead><tr><th>日時</th><th>CO2 (ppm)</th><th>気温 (°C)</th><th>湿度 (%)</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  </details>
+</main>
+
+<script>
+const WARN = 1000, BAD = 1500;
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d = '') { try { return localStorage.getItem('co2v.' + k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('co2v.' + k, v); } catch {} },
+};
+
+let hours = Number(store.get('hours', '24')) || 24;  // 表示する期間（時間）
+let rows = [];
+let charts = {};
+let timer = null;
+
+function cfg() {
+  return {
+    owner: $('owner').value.trim(),
+    repo: $('repo').value.trim() || 'co2-data',
+    branch: $('branch').value.trim() || 'main',
+    token: $('token').value.trim(),
+  };
+}
+
+function showMsg(text, kind) { const m = $('msg'); m.textContent = text; m.className = text ? kind : ''; }
+
+async function gh(c, path, raw) {
+  const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}?ref=${encodeURIComponent(c.branch)}`;
+  const res = await fetch(url, {
+    cache: 'no-store',
+    headers: {
+      Authorization: `Bearer ${c.token}`,
+      Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    },
+  });
+  if (!res.ok) {
+    const why = { 401: 'トークンが正しくありません', 403: 'アクセス権がありません（トークンの権限を確認）', 404: 'リポジトリかフォルダが見つかりません' }[res.status] || '';
+    throw new Error(`GitHub ${res.status} ${why}`);
+  }
+  return raw ? res.text() : res.json();
+}
+
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+async function load() {
+  const c = cfg();
+  if (!c.owner || !c.token) { $('settings').open = true; showMsg('「接続設定」にオーナー名とトークンを入れてください。', 'info'); return; }
+  showMsg('読み込み中…', 'info');
+  try {
+    const list = await gh(c, 'data', false);
+    const from = new Date(Date.now() - hours * 3600e3);
+    const fromName = ymd(from) + '.csv';
+    const files = list.filter(f => /^\d{4}-\d{2}-\d{2}\.csv$/.test(f.name) && f.name >= fromName).map(f => f.name).sort();
+    if (!files.length) { rows = []; render(); showMsg('この期間のデータがまだありません。', 'info'); return; }
+    const texts = await Promise.all(files.map(n => gh(c, 'data/' + n, true)));
+    const fromSec = from.getTime() / 1000;
+    const all = [];
+    for (const t of texts) {
+      for (const line of t.split('\n')) {
+        const p = line.split(',');
+        if (p.length < 4 || !/^\d+$/.test(p[0])) continue;
+        const s = Number(p[0]);
+        if (s < fromSec) continue;
+        all.push({ x: s * 1000, co2: Number(p[1]), temp: Number(p[2]), hum: Number(p[3]) });
+      }
+    }
+    all.sort((a, b) => a.x - b.x);
+    rows = all;
+    render();
+    const last = rows.at(-1);
+    showMsg(last ? '' : 'この期間のデータがまだありません。', 'info');
+  } catch (e) {
+    showMsg('読み込みに失敗しました: ' + e.message, 'err');
+  }
+}
+
+function level(v) { return v >= BAD ? ['bad', '要換気'] : v >= WARN ? ['warn', '換気推奨'] : ['good', '良好']; }
+const fmtTime = ms => new Date(ms).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function render() {
+  const last = rows.at(-1);
+  if (last) {
+    const [cls, txt] = level(last.co2);
+    $('t-co2').innerHTML = `${last.co2}<small>ppm</small>`;
+    $('t-co2-badge').innerHTML = `<span class="badge ${cls}">${txt}</span> <span class="k">${fmtTime(last.x)}</span>`;
+    const avg = Math.round(rows.reduce((s, r) => s + r.co2, 0) / rows.length);
+    const max = rows.reduce((m, r) => r.co2 > m.co2 ? r : m, rows[0]);
+    $('t-co2-avg').innerHTML = `${avg}<small>/ ${max.co2} ppm</small>`;
+    $('t-co2-max').textContent = `最大: ${fmtTime(max.x)}`;
+    $('t-temp').innerHTML = `${last.temp.toFixed(1)}<small>°C</small>`;
+    $('t-hum').innerHTML = `${last.hum.toFixed(0)}<small>%</small>`;
+  } else {
+    ['t-co2', 't-co2-avg', 't-temp', 't-hum'].forEach(id => $(id).textContent = '–');
+    $('t-co2-badge').textContent = ''; $('t-co2-max').textContent = '';
+  }
+  drawCharts();
+  const tb = $('tbody');
+  tb.innerHTML = rows.slice(-500).reverse().map(r =>
+    `<tr><td>${new Date(r.x).toLocaleString('ja-JP')}</td><td>${r.co2}</td><td>${r.temp.toFixed(1)}</td><td>${r.hum.toFixed(1)}</td></tr>`).join('');
+}
+
+// 縦の補助線（ホバー位置）とCO2の基準線
+const guides = {
+  id: 'guides',
+  afterDatasetsDraw(chart, _a, opts) {
+    const { ctx, chartArea: a, scales } = chart;
+    ctx.save();
+    for (const g of opts.lines || []) {
+      const y = scales.y.getPixelForValue(g.value);
+      if (y < a.top || y > a.bottom) continue;
+      ctx.strokeStyle = g.color; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(a.left, y); ctx.lineTo(a.right, y); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = g.color; ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'right'; ctx.fillText(g.label, a.right - 4, y - 4);
+    }
+    const act = chart.tooltip?.getActiveElements?.() || [];
+    if (act.length) {
+      const x = act[0].element.x;
+      ctx.strokeStyle = opts.cross; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
+    }
+    ctx.restore();
+  },
+};
+Chart.register(guides);
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function makeChart(id, key, color, unit, digits, lines) {
+  const text2 = css('--text2'), grid = css('--grid');
+  // 横軸: 選んだ期間。ただしデータがそれより短ければ、データのある所から表示する
+  const now = Date.now();
+  let xMin = now - hours * 3600e3;
+  if (rows.length && rows[0].x > xMin) xMin = rows[0].x - 10 * 60e3;
+  return new Chart($(id), {
+    type: 'line',
+    data: { datasets: [{ data: rows.map(r => ({ x: r.x, y: r[key] })), borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderColor: css('--surface'), pointHoverBorderWidth: 2, tension: 0.2 }] },
+    options: {
+      animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: {
+          type: 'time', min: xMin, max: now,
+          time: { displayFormats: { hour: 'H:mm', day: 'M/d', minute: 'H:mm' }, tooltipFormat: 'yyyy/M/d H:mm' },
+          grid: { color: grid }, border: { display: false }, ticks: { color: text2, maxRotation: 0, autoSkipPadding: 16 },
+        },
+        y: { grid: { color: grid }, border: { display: false }, ticks: { color: text2 }, afterFit: s => { s.width = 52; }, ...(key === 'co2' ? { suggestedMin: 400, suggestedMax: 1200 } : {}) },
+      },
+      plugins: {
+        legend: { display: false },
+        decimation: { enabled: true, algorithm: 'lttb', samples: 800 },
+        tooltip: { displayColors: false, callbacks: { label: c => `${c.parsed.y.toFixed(digits)} ${unit}` } },
+        guides: { lines: lines || [], cross: text2 },
+      },
+    },
+  });
+}
+
+function drawCharts() {
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {
+    co2: makeChart('c-co2', 'co2', css('--co2'), 'ppm', 0, [
+      { value: WARN, color: css('--warn'), label: '1000 換気推奨' },
+      { value: BAD, color: css('--bad'), label: '1500 要換気' },
+    ]),
+    temp: makeChart('c-temp', 'temp', css('--temp'), '°C', 1),
+    hum: makeChart('c-hum', 'hum', css('--hum'), '%', 0),
+  };
+}
+
+function setAuto() {
+  clearInterval(timer);
+  if ($('auto').checked) timer = setInterval(load, 5 * 60e3);
+  store.set('auto', $('auto').checked ? '1' : '0');
+}
+
+// 初期化
+for (const k of ['owner', 'repo', 'branch', 'token']) $(k).value = store.get(k);
+$('auto').checked = store.get('auto', '1') === '1';
+document.querySelectorAll('#range button').forEach(b => {
+  b.setAttribute('aria-pressed', String(Number(b.dataset.hours) === hours));
+  b.onclick = () => {
+    hours = Number(b.dataset.hours); store.set('hours', String(hours));
+    document.querySelectorAll('#range button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    load();
+  };
+});
+$('save').onclick = () => {
+  for (const k of ['owner', 'repo', 'branch', 'token']) store.set(k, $(k).value.trim());
+  $('settings').open = false; load();
+};
+$('reload').onclick = load;
+$('auto').onchange = setAuto;
+$('csv').onclick = () => {
+  const csv = 'datetime,co2,temp,hum\n' + rows.map(r => `${new Date(r.x).toISOString()},${r.co2},${r.temp},${r.hum}`).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `co2_${ymd(new Date())}.csv`; a.click();
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawCharts);
+setAuto();
+load();
+</script>
+</body>
+</html>
