@@ -989,6 +989,35 @@
         // 定期的なチェックを追加（5分ごと）
         window.setInterval(updateHimawariMode, 300000);
 
+        // 他の画面（別タブ・別アプリ）から戻ってきたときの復帰処理
+        // - 裏にいる間に画面サイズが変わると、Leafletが古いサイズのままになり
+        //   タイルを読み込まない部分ができるため、サイズを測り直す
+        // - 裏にいる間はタイルの読み込みが止められたり失敗したりして、
+        //   空白のまま残ることがあるため、しばらく離れていたら取り直す
+        let hiddenAt = null;
+        function onPageVisible() {
+            map.invalidateSize();
+            const awayMs = hiddenAt ? Date.now() - hiddenAt : 0;
+            hiddenAt = null;
+            if (awayMs < 30000) return;
+            console.log(`Page visible again after ${Math.round(awayMs / 1000)}s: reload tiles`);
+            if (map.hasLayer(blankLayer)) blankLayer.redraw();
+            if (map.hasLayer(seamlessPhotoLayer)) seamlessPhotoLayer.redraw();
+            refreshNowCast();
+            refreshHimawari();
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                hiddenAt = Date.now();
+            } else {
+                onPageVisible();
+            }
+        });
+        // 「戻る」でページがキャッシュから復元されたとき
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted) onPageVisible();
+        });
+
         // マーカーと位置情報の設定
         [
             [35.664620, 139.859347], // 西葛西
