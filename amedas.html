@@ -477,6 +477,7 @@ async function update() {
     status.className = ok === list.length ? "status ok" : "status err";
     document.getElementById("updated").textContent =
       "最終更新: " + new Date().toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo" });
+    refreshChart(); // グラフを開いていれば、グラフも新しいデータで描き直す
   } catch (e) {
     console.error(e);
     status.textContent = "取得エラー";
@@ -486,8 +487,13 @@ async function update() {
 
 // ===================== 過去24時間グラフ =====================
 let latestTime = null;
-const historyCache = {};   // code -> { at: 取得時刻ms, data }
+const historyCache = {};   // code -> { at: 取得時刻ms, latest: 取得したときの最新観測時刻, data }
 const HISTORY_TTL = 5 * 60 * 1000;
+let chartStation = null;   // いまグラフを開いている地点
+
+function latestKey(t) {
+  return t ? `${t.y}-${t.mo}-${t.d}-${t.h}-${t.mi}` : "";
+}
 
 // グラフの定義（単位が同じ項目は1つのグラフにまとめる。単位が違うものは別グラフ）
 // 1項目だけのグラフは color を使い、複数項目のグラフは --s1〜--s4 の色を順番に使う
@@ -531,11 +537,18 @@ function hhmm(ms) {
   const d = new Date(ms);
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
 }
+// ミリ秒 → "12/8"（月/日）
+function md(ms) {
+  const d = new Date(ms);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}
 
 // 過去24時間分（3時間ファイル×9個）を取得
+// 最新の観測時刻が変わったら、覚えておいたデータは使わずに取り直す
 async function fetchHistory(st) {
   const c = historyCache[st.code];
-  if (c && Date.now() - c.at < HISTORY_TTL) return c.data;
+  const lk = latestKey(latestTime);
+  if (c && c.latest === lk && Date.now() - c.at < HISTORY_TTL) return c.data;
   const files = await Promise.all(
     Array.from({ length: 9 }, (_, b) =>
       getJson(`${BASE}/point/${st.code}/${blockName(latestTime, b)}.json`).catch(() => ({})))
@@ -547,7 +560,7 @@ async function fetchHistory(st) {
   const start = end - 24 * 3600 * 1000;
   const rows = keys.map(k => ({ t: keyToMs(k), o: merged[k] })).filter(r => r.t >= start);
   const data = { start, end, rows };
-  historyCache[st.code] = { at: Date.now(), data };
+  historyCache[st.code] = { at: Date.now(), latest: lk, data };
   return data;
 }
 
@@ -567,7 +580,7 @@ let chartData = null;
 const SVGNS = "http://www.w3.org/2000/svg";
 function el(tag, attrs, parent) {
   const e = document.createElementNS(SVGNS, tag);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  for (const k in attrs) if (attrs[k] !== null) e.setAttribute(k, attrs[k]);
   if (parent) parent.appendChild(e);
   return e;
 }
@@ -650,11 +663,12 @@ function drawCharts() {
       el("text", { x: m.l - 6, y: y(tv) + 4, "text-anchor": "end" }, svg).textContent =
         tv;
     }
-    // 時刻の目盛り（3時間ごと）
+    // 時刻の目盛り（3時間ごと）。0時のところは日付を出して、日の変わり目が分かるようにする
     const firstTick = Math.ceil(start / 10800000) * 10800000;
     for (let t = firstTick; t <= end; t += 10800000) {
-      el("text", { x: x(t), y: H - 6, "text-anchor": "middle" }, svg).textContent =
-        new Date(t).getUTCHours() + "時";
+      const h = new Date(t).getUTCHours();
+      el("text", { x: x(t), y: H - 6, "text-anchor": "middle", "font-weight": h === 0 ? "bold" : null }, svg).textContent =
+        h === 0 ? md(t) : h + "時";
     }
 
     for (const s of series) {
@@ -726,7 +740,7 @@ function setCursor(t) {
   }
   const time = rows[i].t;
   const show = t !== null;
-  document.getElementById("cursor-time").textContent = (show ? "" : "最新 ") + hhmm(time);
+  document.getElementById("cursor-time").textContent = (show ? "" : "最新 ") + md(time) + " " + hhmm(time);
   for (const c of charts) {
     c.cursor.setAttribute("x1", c.x(time));
     c.cursor.setAttribute("x2", c.x(time));
@@ -758,20 +772,36 @@ async function openChart(i) {
   document.getElementById("cursor-time").textContent = "";
   document.getElementById("charts").innerHTML = '<div class="msg">読み込み中…</div>';
   chartData = null;
+  chartStation = st;
   if (!modal.classList.contains("open")) {
     modal.classList.add("open");
     document.body.style.overflow = "hidden";
     history.pushState({ chart: true }, ""); // スマホの「戻る」で閉じられるように
   }
   try {
-    chartData = await fetchHistory(st);
-    if (modal.classList.contains("open")) drawCharts();
+    const data = await fetchHistory(st);
+    if (st !== chartStation || !modal.classList.contains("open")) return; // 待つ間に閉じた・別の地点を開いた
+    chartData = data;
+    drawCharts();
   } catch (e) {
-    document.getElementById("charts").innerHTML = '<div class="msg">データを取得できませんでした</div>';
+    if (st === chartStation) document.getElementById("charts").innerHTML = '<div class="msg">データを取得できませんでした</div>';
   }
+}
+// 表を更新したあとに呼ぶ。開いているグラフを「読み込み中」にせず、そのまま新しいデータで描き直す
+async function refreshChart() {
+  const st = chartStation;
+  if (!st || !modal.classList.contains("open")) return;
+  try {
+    const data = await fetchHistory(st);
+    // データが前と同じ（最新時刻が変わっていない）なら描き直さない（触っているカーソルを消さないため）
+    if (st !== chartStation || !modal.classList.contains("open") || data === chartData) return;
+    chartData = data;
+    drawCharts();
+  } catch (e) { /* 取れなければ今のグラフを出したままにする */ }
 }
 function closeChart(fromPopState) {
   if (!modal.classList.contains("open")) return;
+  chartStation = null;
   modal.classList.remove("open");
   document.body.style.overflow = "";
   if (!fromPopState && history.state && history.state.chart) history.back();
