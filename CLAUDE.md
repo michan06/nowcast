@@ -29,6 +29,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `index_nowcast.html` | 気象庁ナウキャスト（雨雲レーダー）＋ひまわり赤外画像をLeaflet地図上に重畳表示 |
 | `index_nowcast_rep.html` | index_nowcastの改良版。トゥルーカラー画像対応、昼夜自動切替、再生速度切替（1x/2x/4x）機能付き |
 | `index_himawari_truecolor.html` | ひまわり衛星の全天トゥルーカラー再現画像のスライドショー表示 |
+| `amedas.html` | アメダス最新データの表＋地点ごとの過去24時間グラフ（SVGを自前で描画）。地点の検索・追加・並べ替え機能付き |
+| `index_unitco2.html` | M5AtomS3 + Unit CO2 がGitHubリポジトリに記録したCSVをGitHub API経由で読み、Chart.js 4.4.1でグラフ表示 |
 
 ## 使用している気象庁API
 
@@ -38,6 +40,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **ひまわりタイル**: `https://www.jma.go.jp/bosai/himawari/data/satimg/{basetime}/jp/{validtime}/{type}/{z}/{x}/{y}.jpg`
   - type: `B13/TBB`（赤外）、`REP/ETC`（トゥルーカラー）
 - **ひまわり全天画像**: `https://www.jma.go.jp/bosai/himawari/data/Fd_disk/sat_rep_{timestamp}.png`
+- **アメダス最新観測時刻**: `https://www.jma.go.jp/bosai/amedas/data/latest_time.txt`（例: `2026-12-08T11:00:00+09:00`）
+- **アメダス地点データ**: `https://www.jma.go.jp/bosai/amedas/data/point/{地点番号}/{YYYYMMDD}_{HH}.json`
+  - HHは日本時間の3時間区切り（00, 03, …, 21）。`_09` には 09:00〜11:50 の10分ごとのデータが入る
+  - キーは `YYYYMMDDHHmmss`（日本時間）、値は `[値, 品質フラグ]`。品質フラグが null の項目はその地点で観測していない
+  - 注意: `maxTempTime` / `minTempTime` / `gustTime` の時刻はUTC
+- **アメダス地点一覧**: `https://www.jma.go.jp/bosai/amedas/const/amedastable.json`
 
 ## アーキテクチャの特徴
 
@@ -76,6 +84,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Leafletズームボタンも同じテーマに統一
 - トグルボタン: アイコン+テキスト（🌧️ Nowcast, 🛰️ Himawari, 🌈 TrueColor/🌙 IR）
 - OFF状態は半透明で状態を表現
+
+### アメダス表示（amedas.html）
+- 時刻は日本時間のまま扱う。`Date.UTC()` に日本時間を入れて「UTCとみなす」ことで、端末のタイムゾーンに左右されないようにしている（表示も `getUTCHours()` 等で取り出す）
+- 表: `latest_time.txt` の時刻から3時間ファイルを決めて各地点の最新値を取得（ファイルがまだなければ1つ前のファイル）。5分ごとに自動更新
+- グラフ: 3時間ファイルを9個まとめて、最新から24時間分を表示。カーソル時刻は日付付き、横軸の0時には日付を表示
+- グラフのデータは地点ごとに覚えておき、最新観測時刻が変わるか5分たったら取り直す
+- 表を更新したとき、グラフを開いていればグラフも描き直す（データが変わっていなければ描き直さない）
+- 選んだ地点は localStorage（キー `amedas.stations.v1`）に保存
 
 ## 開発・デプロイ
 
