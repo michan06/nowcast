@@ -317,6 +317,62 @@
       cursor: pointer;
     }
     .zoom-btn:hover { background: rgba(51, 65, 85, 0.95); }
+    .badge-btn { right: auto; left: 6px; }
+    .badge-btn.off { opacity: 0.6; text-decoration: line-through; }
+    /* City badges drawn over the map: [temperature | humidity | wind] with the name below.
+       They keep their size when the map is zoomed; cities are added as space frees up. */
+    .badge-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      overflow: hidden;
+    }
+    .badge-layer svg.leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .cb {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      visibility: hidden;
+      font-family: inherit;
+    }
+    .cb .pill {
+      display: flex;
+      border: 1.5px solid #fff;
+      border-radius: 7px;
+      overflow: hidden;
+      font-weight: 800;
+      font-size: 13px;
+      line-height: 1;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    }
+    .cb .pill > span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 20px;
+      min-width: 18px;
+      padding: 0 3px;
+    }
+    .cb .pill .w { background: #0b1220; gap: 2px; padding: 0 4px; }
+    .cb .pill .w svg { width: 14px; height: 14px; display: block; }
+    .cb .nm {
+      margin-top: 1px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.1;
+      white-space: nowrap;
+      text-shadow: 0 0 2px #0f172a, 0 0 2px #0f172a, 0 0 3px #0f172a;
+    }
+    .cb.no-name .nm { display: none; }
+    @media (max-width: 640px) {
+      .cb .pill { font-size: 12px; }
+      .cb .pill > span { height: 18px; min-width: 16px; padding: 0 2px; }
+      .cb .pill .w svg { width: 12px; height: 12px; }
+      .cb .nm { font-size: 10px; }
+    }
     .zoom-inner.dragging { transition: none; }
     .zoom-inner.zoomed { cursor: grab; }
     .zoom-inner.picking { cursor: crosshair; }
@@ -565,7 +621,9 @@
         <div class="zoom-inner" id="msmZoom">
           <img id="msmImg" alt="JMA MSM 日本詳細予報" />
         </div>
+        <div class="badge-layer" id="badgeLayer"></div>
         <button class="zoom-btn" id="zoomBtn" title="現在地のまわりを拡大します">📍 現在地付近</button>
+        <button class="zoom-btn badge-btn" id="badgeBtn" title="都市の札（気温・湿度・風）の表示を切り替えます">🏷 札</button>
       </div>
       <div class="map-card hidden" id="japanCard">
         <img id="japanImg" alt="JMA GSM 日本近辺・フィリピン海予報" />
@@ -1050,6 +1108,8 @@
         const rel = Math.round((Date.parse(f.valid_iso || "") - Date.now()) / 3600000);
         leadPill.textContent = target === nowIndex(frames) ? "現在" : `今から${rel > 0 ? "+" : ""}${rel}h`;
         leadInit.textContent = f.ext ? ` (前の回 ${String(f.run_reference_jst || "").replace(/^\d{4}\//, "").replace(/\s*JST\s*$/, "")} 初期)` : ` (初期+${f.lead_hours}h)`;
+        badgeIdx = target;
+        scheduleBadges();
         for (const [imgEl, u, err] of results) {
           if (u) swapImage(imgEl, u);
           else if (err && err.message !== "no frame") showMsg("画像を読み込めませんでした: " + err.message, true);
@@ -1148,6 +1208,7 @@
       msmZoom.style.transform = view.z === 1 ? "" : `translate(${(view.ox * 100).toFixed(3)}%, ${(view.oy * 100).toFixed(3)}%) scale(${view.z.toFixed(4)})`;
       msmZoom.classList.toggle("zoomed", view.z > 1.001);
       if (!picking) zoomBtn.textContent = view.z > 1.001 ? "🗾 全体" : "📍 現在地付近";
+      scheduleBadges();
     }
     // Put the image point (fx, fy) (fractions of the image) at the card centre with zoom z
     function centreOn(fx, fy, z, animate) {
@@ -1299,6 +1360,143 @@
       ghStore.set("loc", JSON.stringify(loc));
       zoomToLoc(loc, true);
     });
+
+    // ---- City badges over the Japan Detail map -------------------------------
+    const badgeLayer = document.getElementById("badgeLayer");
+    const badgeBtn = document.getElementById("badgeBtn");
+    let showBadges = ghStore.get("badges") !== "0";
+    let badgeIdx = -1; // the frame whose values are shown (follows the map image)
+    function hexRgb(h) { return [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255); }
+    function tempColor(t, stops) {
+      const tc = Math.min(Math.max(t, stops[0][0]), stops[stops.length - 1][0]);
+      let rgb = hexRgb(stops[stops.length - 1][1]);
+      for (let k = 0; k < stops.length - 1; k++) {
+        if (stops[k][0] <= tc && tc <= stops[k + 1][0]) {
+          const w = (tc - stops[k][0]) / (stops[k + 1][0] - stops[k][0]);
+          const a = hexRgb(stops[k][1]), b = hexRgb(stops[k + 1][1]);
+          rgb = a.map((v, i) => v * (1 - w) + b[i] * w);
+          break;
+        }
+      }
+      const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+      const hex = "#" + rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+      return [hex, lum > 0.6 ? "#111827" : "#ffffff"];
+    }
+    const classColor = (v, classes) => (classes.find((c) => v < c[0]) || classes[classes.length - 1])[1];
+    const windColor = (spd, classes) => (classes.find((c) => spd <= c[0]) || classes[classes.length - 1])[1];
+    const ARROW = "M0,-7 L5.5,0.5 L1.8,0.5 L1.8,7 L-1.8,7 L-1.8,0.5 L-5.5,0.5 Z"; // points up (north)
+
+    let badgeRaf = 0;
+    function scheduleBadges() {
+      if (badgeRaf) return;
+      badgeRaf = requestAnimationFrame(() => { badgeRaf = 0; drawBadges(); });
+    }
+    function drawBadges() {
+      const m = manifest && manifest.msm;
+      const frames = getActiveFrames();
+      const f = frames[badgeIdx];
+      badgeBtn.classList.toggle("hidden", !(m && m.cities));
+      badgeBtn.classList.toggle("off", !showBadges);
+      badgeLayer.innerHTML = "";
+      if (!showBadges || currentMode !== "msm" || !m || !m.cities || !f || !f.cv || !m.map_box) return;
+      const st = m.badge_style;
+      const box = m.map_box;
+      const [lo0, lo1, la0, la1] = box.extent;
+      const W = badgeLayer.clientWidth, H = badgeLayer.clientHeight;
+      if (!W || !H) return;
+      // card pixel of a lon/lat under the current zoom
+      const toPx = (lon, lat) => {
+        const fx = box.x0 + ((lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0);
+        const fy = box.y0 + ((la1 - lat) / (la1 - la0)) * (box.y1 - box.y0);
+        return [(view.ox + view.z * fx) * W, (view.oy + view.z * fy) * H];
+      };
+      // map area on screen: badges stay inside it
+      const [mx0, my0] = toPx(lo0, la1), [mx1, my1] = toPx(lo1, la0);
+      const vx0 = Math.max(0, mx0), vy0 = Math.max(0, my0), vx1 = Math.min(W, mx1), vy1 = Math.min(H, my1);
+
+      const svgNS = "http://www.w3.org/2000/svg";
+      const leaders = document.createElementNS(svgNS, "svg");
+      leaders.setAttribute("class", "leaders");
+      badgeLayer.appendChild(leaders);
+      const items = [];
+      m.cities.forEach((c, i) => {
+        const v = f.cv[i];
+        if (!v) return;
+        const [x, y] = toPx(c.lon, c.lat);
+        if (x < vx0 + 4 || x > vx1 - 4 || y < vy0 + 4 || y > vy1 - 4) return;
+        const [t, h, u, w] = v;
+        const el = document.createElement("div");
+        el.className = "cb";
+        const pill = document.createElement("div");
+        pill.className = "pill";
+        const [tf, tt] = tempColor(t, st.temp_stops);
+        let html = `<span style="background:${tf};color:${tt}">${Math.round(t)}</span>`;
+        if (h !== null && h !== undefined) html += `<span style="background:${classColor(h, st.rh_classes)};color:#fff">${h}</span>`;
+        if (u !== null && w !== null && u !== undefined) {
+          const spd = Math.hypot(u, w);
+          const col = windColor(spd, st.wind_classes);
+          const deg = (Math.atan2(u, w) * 180) / Math.PI; // direction the wind blows towards, clockwise from north
+          const sym = spd >= 1
+            ? `<svg viewBox="-8 -8 16 16"><path d="${ARROW}" fill="${col}" stroke="#0b1220" stroke-width="0.6" transform="rotate(${deg.toFixed(0)})"/></svg>`
+            : `<svg viewBox="-8 -8 16 16"><circle r="4.2" fill="none" stroke="${col}" stroke-width="1.8"/></svg>`;
+          html += `<span class="w">${sym}${spd > 8 ? `<b style="color:${col}">${Math.round(spd)}</b>` : ""}</span>`;
+        }
+        pill.innerHTML = html;
+        el.appendChild(pill);
+        const nm = document.createElement("div");
+        nm.className = "nm";
+        nm.textContent = c.n;
+        el.appendChild(nm);
+        badgeLayer.appendChild(el);
+        items.push({ c, el, pill, x, y });
+      });
+      // one layout pass for all sizes
+      for (const it of items) {
+        it.pw = it.pill.offsetWidth; it.ph = it.pill.offsetHeight;
+        it.ew = it.el.offsetWidth; it.eh = it.el.offsetHeight;
+      }
+      const taken = [];
+      const free = (r) => r.x0 >= vx0 && r.x1 <= vx1 && r.y0 >= vy0 && r.y1 <= vy1 &&
+        !taken.some((q) => r.x0 < q.x1 + 2 && q.x0 < r.x1 + 2 && r.y0 < q.y1 + 2 && q.y0 < r.y1 + 2);
+      const order = [...items].sort((a, b) => a.c.tier - b.c.tier);
+      for (const it of order) {
+        // the pill is centred on the city; major cities may move up/down (with a leader line) to make room
+        const shifts = it.c.tier === 1 ? [0, -1, 1, -2, 2] : [0];
+        let placed = null;
+        for (const withName of it.c.tier === 1 ? [true, false] : [true]) { // only major cities may drop the name
+          for (const k of shifts) {
+            const dy = k * (it.ph * 0.75 + 2);
+            const w = withName ? it.ew : it.pw, hh = withName ? it.eh : it.ph;
+            const r = { x0: it.x - w / 2, x1: it.x + w / 2, y0: it.y + dy - it.ph / 2, y1: it.y + dy - it.ph / 2 + hh };
+            if (free(r)) { placed = { r, dy, withName }; break; }
+          }
+          if (placed) break;
+        }
+        if (!placed) { it.el.remove(); continue; }
+        taken.push(placed.r);
+        it.el.classList.toggle("no-name", !placed.withName);
+        it.el.style.left = `${(it.x - it.ew / 2).toFixed(1)}px`;
+        it.el.style.top = `${(it.y + placed.dy - it.ph / 2).toFixed(1)}px`;
+        it.el.style.visibility = "visible";
+        if (placed.dy) {
+          const ey = placed.dy < 0 ? it.y + placed.dy + it.ph / 2 : it.y + placed.dy - it.ph / 2;
+          const ln = document.createElementNS(svgNS, "line");
+          ln.setAttribute("x1", it.x); ln.setAttribute("y1", it.y); ln.setAttribute("x2", it.x); ln.setAttribute("y2", ey);
+          ln.setAttribute("stroke", "#fff"); ln.setAttribute("stroke-width", "1.2");
+          const dot = document.createElementNS(svgNS, "circle");
+          dot.setAttribute("cx", it.x); dot.setAttribute("cy", it.y); dot.setAttribute("r", "2.6");
+          dot.setAttribute("fill", "#fff"); dot.setAttribute("stroke", "#0f172a"); dot.setAttribute("stroke-width", "1");
+          leaders.appendChild(ln); leaders.appendChild(dot);
+        }
+      }
+    }
+    badgeBtn.addEventListener("click", () => {
+      showBadges = !showBadges;
+      ghStore.set("badges", showBadges ? "1" : "0");
+      drawBadges();
+    });
+    window.addEventListener("resize", scheduleBadges);
+    msmImg.addEventListener("load", scheduleBadges); // the card height is known once the first image is in
 
     function setMode(mode, preserveTimestamp = true) {
       const prevFrames = getActiveFrames();
