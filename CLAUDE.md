@@ -31,6 +31,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | `index_himawari_truecolor.html` | ひまわり衛星の全天トゥルーカラー再現画像のスライドショー表示 |
 | `amedas.html` | アメダス最新データの表＋地点ごとの過去24時間グラフ（SVGを自前で描画）。地点の検索・追加・並べ替え機能付き |
 | `index_unitco2.html` | M5AtomS3 + Unit CO2 がGitHubリポジトリに記録したCSVをGitHub API経由で読み、Chart.js 4.4.1でグラフ表示 |
+| `index_jma_forecast.html` | 気象庁 MSM/GSM 予報ビューア。プライベートリポジトリ `weather-forecast-jma` の `latest-forecast` ブランチ（Raspberry Pi が1日2回上書き）を、読み取り専用トークンで GitHub API 経由で読む。**元ファイルは `weather-forecast-jma` の `output/index.html`** なので、直すときはそちらを直してからここへコピーする |
 
 ## 使用している気象庁API
 

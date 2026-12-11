@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>気象庁 MSM / GSM 気象予報ビューア</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --badge-bg: #0369a1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--panel-border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .meta-info {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .mode-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover {
+      color: var(--text);
+      border-color: #64748b;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px 14px 20px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .controls-card {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .valid-badge {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #e0f2fe;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .lead-pill {
+      background: var(--badge-bg);
+      color: #fff;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+    }
+    .model-pill {
+      background: #065f46;
+      color: #a7f3d0;
+      border: 1px solid #059669;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .model-pill.gsm-only {
+      background: #1e293b;
+      color: #cbd5e1;
+      border-color: #475569;
+    }
+    .preload-status {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .slider-wrap {
+      width: 100%;
+      margin: 4px 0 8px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 6px;
+    }
+    .day-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--muted);
+      padding: 0 2px;
+      user-select: none;
+    }
+    .day-ticks span {
+      cursor: pointer;
+    }
+    .day-ticks span:hover {
+      color: var(--accent);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .transport-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    button.ctrl {
+      background: #334155;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ctrl:hover {
+      background: #475569;
+    }
+    button.ctrl.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border-color: var(--accent);
+      min-width: 96px;
+    }
+    button.ctrl.primary:hover {
+      background: var(--accent-hover);
+    }
+    .speed-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.82rem;
+    }
+
+    .viewer-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      justify-items: center;
+    }
+    .viewer-grid.dual {
+      grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    }
+    .map-card {
+      background: #f8fafc;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .viewer-grid.dual .map-card {
+      max-width: 100%;
+    }
+    .map-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .hidden {
+      display: none !important;
+    }
+
+    .commentary-card {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-top: 14px;
+      line-height: 1.65;
+    }
+    .viewer-grid.dual ~ .commentary-card {
+      max-width: 100%;
+    }
+    .commentary-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 8px;
+    }
+    .commentary-header h2 {
+      margin: 0;
+      font-size: 1.0rem;
+      color: #e0f2fe;
+    }
+    .source-badge {
+      font-size: 0.75rem;
+      background: #0f172a;
+      color: var(--accent);
+      border: 1px solid var(--panel-border);
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+    .commentary-overview {
+      background: rgba(56, 189, 248, 0.08);
+      border-left: 3px solid var(--accent);
+      padding: 9px 12px;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+    }
+    .commentary-sections {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 10px;
+    }
+    .commentary-sec {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid #293548;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .commentary-sec h3 {
+      margin: 0 0 5px;
+      font-size: 0.87rem;
+      color: #7dd3fc;
+    }
+    .commentary-sec p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+    }
+    .commentary-caution {
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .settings-card {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-size: 0.85rem;
+    }
+    .settings-card summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: #e0f2fe;
+    }
+    .settings-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 8px 12px;
+      margin: 10px 0 8px;
+    }
+    .settings-form label {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .settings-form input {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 0.85rem;
+    }
+    .settings-note {
+      color: var(--muted);
+      font-size: 0.78rem;
+      margin: 0 0 8px;
+      line-height: 1.55;
+    }
+    .msg-box {
+      width: 100%;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      font-size: 0.85rem;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid #0369a1;
+    }
+    .msg-box.err {
+      background: rgba(248, 113, 113, 0.12);
+      border-color: #b91c1c;
+      color: #fecaca;
+    }
+    footer {
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+      padding: 10px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>気象庁 メソモデル (MSM) / 全球モデル (GSM) 予報ビューア</h1>
+      <div class="meta-info" id="metaInfo">データ読込中...</div>
+    </div>
+    <div class="mode-tabs">
+      <button class="tab-btn active" data-mode="msm" id="msmTabBtn">日本詳細 (MSM)</button>
+      <button class="tab-btn" data-mode="japan">日本近辺・フィリピン海</button>
+      <button class="tab-btn" data-mode="global">全球（世界全体）</button>
+      <button class="tab-btn" data-mode="both">2画面並列 (GSM)</button>
+      <button class="tab-btn" data-mode="gif">GIF表示（GitHub用）</button>
+    </div>
+  </header>
+
+  <main>
+    <details class="settings-card hidden" id="ghSettings">
+      <summary>GitHub 接続設定（外から見るとき）</summary>
+      <div class="settings-form">
+        <label>オーナー（GitHubユーザー名）<input id="ghOwner" placeholder="michan06" autocomplete="off" /></label>
+        <label>リポジトリ名<input id="ghRepo" placeholder="weather-forecast-jma" autocomplete="off" /></label>
+        <label>ブランチ<input id="ghBranch" placeholder="latest-forecast" autocomplete="off" /></label>
+        <label>トークン（読み取り専用）<input id="ghToken" type="password" autocomplete="off" /></label>
+      </div>
+      <p class="settings-note">
+        設定はこのブラウザの中だけに保存されます。トークンは GitHub の fine-grained トークンで、
+        対象リポジトリを weather-forecast-jma だけ、権限を「Contents: Read-only」だけにしたものを使ってください。
+      </p>
+      <button class="ctrl primary" id="ghSave">保存して読み込む</button>
+    </details>
+    <div class="msg-box hidden" id="msgBox"></div>
+
+    <div class="controls-card" id="playerControls">
+      <div class="status-row">
+        <div class="valid-badge">
+          <span id="validJst">--</span>
+          <span class="lead-pill" id="leadPill">+0h</span>
+          <span class="model-pill" id="modelPill">MSM 5km</span>
+        </div>
+        <div class="preload-status" id="preloadStatus">画像キャッシュ準備中...</div>
+      </div>
+
+      <div class="slider-wrap">
+        <input type="range" id="frameSlider" min="0" max="26" value="0" step="1" />
+        <div class="day-ticks" id="dayTicks"></div>
+      </div>
+
+      <div class="btn-row">
+        <div class="transport-btns">
+          <button class="ctrl primary" id="playBtn">▶ 再生</button>
+          <button class="ctrl" id="firstBtn" title="初期時刻へ">⏮ +0h</button>
+          <button class="ctrl" id="prevDayBtn" title="24時間戻る">-24h</button>
+          <button class="ctrl" id="prevBtn" title="前のコマ (←キー)">◀ -3h</button>
+          <button class="ctrl" id="nextBtn" title="次のコマ (→キー)">+3h ▶</button>
+          <button class="ctrl" id="nextDayBtn" title="24時間進む">+24h</button>
+        </div>
+        <div class="speed-group">
+          <label for="speedSelect">再生速度:</label>
+          <select id="speedSelect">
+            <option value="1000">もっとゆっくり (0.25x)</option>
+            <option value="500" selected>ゆっくり (0.5x)</option>
+            <option value="260">標準 (1.0x)</option>
+            <option value="140">速め (2.0x)</option>
+            <option value="80">高速 (3.5x)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="viewer-grid" id="pngViewer">
+      <div class="map-card" id="msmCard">
+        <img id="msmImg" alt="JMA MSM 日本詳細予報" />
+      </div>
+      <div class="map-card hidden" id="japanCard">
+        <img id="japanImg" alt="JMA GSM 日本近辺・フィリピン海予報" />
+      </div>
+      <div class="map-card hidden" id="globalCard">
+        <img id="globalImg" alt="JMA GSM 全球予報" />
+      </div>
+    </div>
+
+    <div class="viewer-grid dual hidden" id="gifViewer">
+      <div class="map-card" id="msmGifCard">
+        <img id="msmGifImg" alt="JMA MSM 日本詳細 GIF" />
+      </div>
+      <div class="map-card">
+        <img id="japanGifImg" alt="JMA GSM 日本近辺 GIF" />
+      </div>
+      <div class="map-card">
+        <img id="globalGifImg" alt="JMA GSM 全球 GIF" />
+      </div>
+    </div>
+
+    <section class="commentary-card hidden" id="commentaryCard">
+      <div class="commentary-header">
+        <h2 id="commentaryTitle">📝 11日間の天気概況解説</h2>
+        <span class="source-badge" id="commentaryBadge">--</span>
+      </div>
+      <div class="commentary-overview" id="commentaryOverview"></div>
+      <div class="commentary-sections" id="commentarySections"></div>
+      <div class="commentary-caution" id="commentaryCaution"></div>
+    </section>
+  </main>
+
+  <footer>
+    キーボード操作: [Space] 再生/停止 ・ [← / →] 1コマ移動 ・ [Shift + ← / →] 24時間移動 | 出典: 気象庁 MSM / GSM (via AWS Open Data)
+  </footer>
+
+  <script>
+    let manifest = null;
+    let currentIdx = 0;
+    let isPlaying = false;
+    let timerId = null;
+    let currentMode = "msm";
+
+    // ---- Data source -------------------------------------------------------
+    // "local":  manifest.json and images sit next to this page (home network / Raspberry Pi)
+    // "github": this page is served elsewhere (e.g. GitHub Pages); the files are read from the
+    //           private repository's latest-forecast branch through the GitHub API with a read-only token.
+    let source = "local";
+    const GH_DEFAULTS = { owner: "michan06", repo: "weather-forecast-jma", branch: "latest-forecast", token: "" };
+    const ghStore = {
+      get(k) { try { return localStorage.getItem("jmafc." + k) || ""; } catch (_) { return ""; } },
+      set(k, v) { try { localStorage.setItem("jmafc." + k, v); } catch (_) {} },
+    };
+    function ghCfg() {
+      const c = {};
+      for (const k of Object.keys(GH_DEFAULTS)) c[k] = ghStore.get(k) || GH_DEFAULTS[k];
+      return c;
+    }
+
+    class NeedSettings extends Error {}
+
+    async function ghRaw(path, opts = {}) {
+      const c = ghCfg();
+      if (!c.token) throw new NeedSettings("「GitHub 接続設定」にトークンを入れてください。");
+      const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}?ref=${encodeURIComponent(c.branch)}`;
+      const res = await fetch(url, {
+        cache: opts.noStore ? "no-store" : "default",
+        headers: {
+          Authorization: `Bearer ${c.token}`,
+          Accept: "application/vnd.github.raw+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      });
+      if (!res.ok) {
+        const why = { 401: "トークンが正しくないか、期限切れです", 403: "アクセス権がありません（トークンの権限を確認）", 404: "リポジトリ・ブランチ・ファイルが見つかりません" }[res.status] || "";
+        const err = new Error(`GitHub ${res.status} ${why}`);
+        if (res.status === 401 || res.status === 403 || res.status === 404) err.needSettings = true;
+        throw err;
+      }
+      return res;
+    }
+
+    function showMsg(text, isErr) {
+      const box = document.getElementById("msgBox");
+      box.textContent = text || "";
+      box.classList.toggle("hidden", !text);
+      box.classList.toggle("err", !!isErr);
+    }
+
+    // Image URL for a path relative to output/ (cached; github mode keeps the bytes as blob: URLs)
+    const urlCache = new Map();
+    function assetUrl(rel, version) {
+      if (urlCache.has(rel)) return urlCache.get(rel);
+      let p;
+      if (source === "github") {
+        // The API labels every file as application/vnd.github.raw+json, so give the blob the real image type
+        const ext = rel.split(".").pop().toLowerCase();
+        const type = { webp: "image/webp", png: "image/png", gif: "image/gif" }[ext] || "application/octet-stream";
+        p = ghRaw("output/" + rel)
+          .then((r) => r.arrayBuffer())
+          .then((buf) => URL.createObjectURL(new Blob([buf], { type })));
+      } else {
+        const u = rel + "?v=" + encodeURIComponent(version || "");
+        p = new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(u);
+          im.onerror = () => reject(new Error("画像の読込に失敗: " + rel));
+          im.src = u;
+        });
+      }
+      p.catch(() => urlCache.delete(rel));
+      urlCache.set(rel, p);
+      return p;
+    }
+
+    // kind -> manifest key / version string
+    const FRAME_KEY = { msm: "msm_png", japan: "japan_png", global: "global_png" };
+    function framesOf(kind) {
+      if (!manifest) return [];
+      return kind === "msm" ? (hasMsmData() ? manifest.msm.frames : []) : (manifest.frames || []);
+    }
+    function versionOf(kind) {
+      if (!manifest) return "";
+      return kind === "msm" && manifest.msm ? (manifest.msm.reference_utc || "") : (manifest.reference_utc || "");
+    }
+    function frameUrl(kind, idx) {
+      const f = framesOf(kind)[idx];
+      return f ? assetUrl(f[FRAME_KEY[kind]], versionOf(kind)) : Promise.reject(new Error("no frame"));
+    }
+    function kindsForMode(mode) {
+      return { msm: ["msm"], japan: ["japan"], global: ["global"], both: ["japan", "global"] }[mode] || [];
+    }
+
+    const metaInfo = document.getElementById("metaInfo");
+    const validJst = document.getElementById("validJst");
+    const leadPill = document.getElementById("leadPill");
+    const modelPill = document.getElementById("modelPill");
+    const preloadStatus = document.getElementById("preloadStatus");
+    const slider = document.getElementById("frameSlider");
+    const dayTicks = document.getElementById("dayTicks");
+    const playBtn = document.getElementById("playBtn");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const speedSelect = document.getElementById("speedSelect");
+
+    const playerControls = document.getElementById("playerControls");
+    const pngViewer = document.getElementById("pngViewer");
+    const gifViewer = document.getElementById("gifViewer");
+    const msmCard = document.getElementById("msmCard");
+    const japanCard = document.getElementById("japanCard");
+    const globalCard = document.getElementById("globalCard");
+    const msmImg = document.getElementById("msmImg");
+    const japanImg = document.getElementById("japanImg");
+    const globalImg = document.getElementById("globalImg");
+    const msmGifCard = document.getElementById("msmGifCard");
+    const msmGifImg = document.getElementById("msmGifImg");
+    const japanGifImg = document.getElementById("japanGifImg");
+    const globalGifImg = document.getElementById("globalGifImg");
+
+    function hasMsmData() {
+      return !!(manifest && manifest.msm && manifest.msm.frames && manifest.msm.frames.length);
+    }
+
+    function getActiveFrames() {
+      if (!manifest) return [];
+      if (currentMode === "msm" && hasMsmData()) {
+        return manifest.msm.frames;
+      }
+      return manifest.frames || [];
+    }
+
+    function getActiveStepHours() {
+      if (currentMode === "msm" && hasMsmData()) {
+        return manifest.msm.step_hours || 3;
+      }
+      return (manifest && manifest.step_hours) || 6;
+    }
+
+    async function loadManifest() {
+      // 1) Same place as this page (home network)
+      try {
+        const res = await fetch("manifest.json?t=" + Date.now(), { cache: "no-store" });
+        if (res.ok) {
+          source = "local";
+          return await res.json();
+        }
+      } catch (_) {}
+      // 2) Private GitHub repository (outside)
+      source = "github";
+      document.getElementById("ghSettings").classList.remove("hidden");
+      const res = await ghRaw("output/manifest.json", { noStore: true });
+      return await res.json();
+    }
+
+    async function init() {
+      const c = ghCfg();
+      document.getElementById("ghOwner").value = c.owner;
+      document.getElementById("ghRepo").value = c.repo;
+      document.getElementById("ghBranch").value = c.branch;
+      document.getElementById("ghToken").value = c.token;
+
+      try {
+        manifest = await loadManifest();
+      } catch (err) {
+        metaInfo.textContent = "予報データを読み込めませんでした。";
+        if (source === "github") {
+          document.getElementById("ghSettings").open = true;
+          showMsg(err instanceof NeedSettings ? err.message : "読み込みに失敗しました: " + err.message, !(err instanceof NeedSettings));
+        } else {
+          showMsg("manifest.json の読込に失敗しました。ローカルHTTPサーバー経由で開いてください。", true);
+        }
+        return;
+      }
+      showMsg("");
+
+      if (!hasMsmData()) {
+        document.getElementById("msmTabBtn").classList.add("hidden");
+        currentMode = "japan";
+      }
+
+      setMode(currentMode, false);
+      renderCommentary(manifest.commentary);
+    }
+
+    function updateHeaderAndTimelineUI() {
+      const frames = getActiveFrames();
+      const stepH = getActiveStepHours();
+      slider.max = Math.max(0, frames.length - 1);
+      prevBtn.textContent = `◀ -${stepH}h`;
+      nextBtn.textContent = `+${stepH}h ▶`;
+
+      if (currentMode === "msm" && hasMsmData()) {
+        const m = manifest.msm;
+        metaInfo.textContent = `MSM初期時刻: ${m.reference_jst} (${m.reference_utc}) | ${m.max_lead_hours}時間先まで (${stepH}時間刻み) | 更新: ${manifest.generated_jst}`;
+        modelPill.textContent = `MSM 5km (${stepH}h刻み)`;
+        modelPill.classList.remove("gsm-only");
+      } else if (manifest) {
+        metaInfo.textContent = `GSM初期時刻: ${manifest.reference_jst} (${manifest.reference_utc}) | ${manifest.max_lead_hours}時間先まで (6時間刻み) | 更新: ${manifest.generated_jst}`;
+        modelPill.textContent = "GSM 0.5° (6h刻み)";
+        modelPill.classList.add("gsm-only");
+      }
+      buildDayTicks(frames);
+    }
+
+    function buildDayTicks(frames) {
+      dayTicks.innerHTML = "";
+      frames.forEach((f, idx) => {
+        if (f.lead_hours % 24 === 0) {
+          const sp = document.createElement("span");
+          const days = f.lead_hours / 24;
+          sp.textContent = days === 0 ? "初期" : `+${days}日`;
+          sp.title = f.valid_jst;
+          sp.addEventListener("click", () => {
+            stopPlay();
+            setFrame(idx);
+          });
+          dayTicks.appendChild(sp);
+        }
+      });
+    }
+
+    // Preload the frames of the current view (starting at the shown frame), a few at a time.
+    // At home every view is preloaded; outside only the views that are opened, to save mobile data.
+    let preloadGen = 0;
+    function preloadForMode(mode) {
+      const gen = ++preloadGen;
+      const kinds = source === "local" ? ["msm", "japan", "global"] : kindsForMode(mode);
+      const first = kindsForMode(mode);
+      const ordered = [...first, ...kinds.filter((k) => !first.includes(k))];
+      const jobs = [];
+      for (const k of ordered) {
+        const n = framesOf(k).length;
+        for (let i = 0; i < n; i++) jobs.push([k, (currentIdx + i) % n]);
+      }
+      const total = jobs.length;
+      let done = 0;
+      const update = () => {
+        if (gen !== preloadGen) return;
+        preloadStatus.textContent = done >= total ? "画像読込完了 (快適再生)" : `画像読込中: ${Math.round((done / Math.max(1, total)) * 100)}%`;
+      };
+      update();
+      const worker = async () => {
+        while (jobs.length && gen === preloadGen) {
+          const [k, i] = jobs.shift();
+          try { await frameUrl(k, i); } catch (_) {}
+          done++;
+          update();
+        }
+      };
+      for (let w = 0; w < 6; w++) worker();
+    }
+
+    // Show a frame in an <img>, ignoring late answers for frames that are no longer current
+    const showSeq = { msm: 0, japan: 0, global: 0 };
+    function showFrame(imgEl, kind, idx) {
+      const seq = ++showSeq[kind];
+      frameUrl(kind, idx)
+        .then((u) => { if (showSeq[kind] === seq) imgEl.src = u; })
+        .catch((err) => { if (showSeq[kind] === seq && err.message !== "no frame") showMsg("画像を読み込めませんでした: " + err.message, true); });
+    }
+
+    function setFrame(idx) {
+      const frames = getActiveFrames();
+      if (!frames.length) return;
+      const len = frames.length;
+      currentIdx = Math.max(0, Math.min(len - 1, idx));
+      const f = frames[currentIdx];
+      slider.value = currentIdx;
+      validJst.textContent = `予想: ${f.valid_jst}`;
+      const dayStr = (f.lead_hours / 24).toFixed(1).replace(".0", "");
+      leadPill.textContent = `+${f.lead_hours}h (${dayStr}日後)`;
+
+      if (currentMode === "msm" && hasMsmData()) {
+        showFrame(msmImg, "msm", currentIdx);
+      } else {
+        if (currentMode === "japan" || currentMode === "both") showFrame(japanImg, "japan", currentIdx);
+        if (currentMode === "global" || currentMode === "both") showFrame(globalImg, "global", currentIdx);
+      }
+    }
+
+    function findMatchingFrameIndex(targetFrames, targetIso) {
+      if (!targetIso || !targetFrames.length) return 0;
+      const tMs = Date.parse(targetIso);
+      if (isNaN(tMs)) return 0;
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      targetFrames.forEach((f, i) => {
+        const ms = Date.parse(f.valid_iso || "");
+        if (!isNaN(ms)) {
+          const d = Math.abs(ms - tMs);
+          if (d < bestDiff) {
+            bestDiff = d;
+            bestIdx = i;
+          }
+        }
+      });
+      // If target timestamp is more than 6 hours outside the target model's range, reset to 0
+      return bestDiff <= 6 * 3600 * 1000 ? bestIdx : 0;
+    }
+
+    function startPlay() {
+      const frames = getActiveFrames();
+      if (isPlaying || !frames.length) return;
+      if (currentIdx >= frames.length - 1) {
+        setFrame(0);
+      }
+      isPlaying = true;
+      playBtn.textContent = "⏸ 一時停止";
+      scheduleNextTick();
+    }
+
+    function scheduleNextTick() {
+      if (!isPlaying) return;
+      const frames = getActiveFrames();
+      if (currentIdx >= frames.length - 1) {
+        stopPlay();
+        return;
+      }
+      const delay = parseInt(speedSelect.value, 10) || 500;
+      timerId = setTimeout(() => {
+        setFrame(currentIdx + 1);
+        if (currentIdx >= getActiveFrames().length - 1) {
+          stopPlay();
+        } else {
+          scheduleNextTick();
+        }
+      }, delay);
+    }
+
+    function stopPlay() {
+      isPlaying = false;
+      playBtn.textContent = "▶ 再生";
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+    }
+
+    function setMode(mode, preserveTimestamp = true) {
+      const prevFrames = getActiveFrames();
+      const prevIso = (preserveTimestamp && prevFrames[currentIdx]) ? prevFrames[currentIdx].valid_iso : null;
+
+      stopPlay();
+      currentMode = mode;
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === mode);
+      });
+
+      if (mode === "gif") {
+        playerControls.classList.add("hidden");
+        pngViewer.classList.add("hidden");
+        gifViewer.classList.remove("hidden");
+        if (manifest) {
+          const setGif = (imgEl, rel, ver) =>
+            assetUrl(rel, ver).then((u) => { imgEl.src = u; }).catch((err) => showMsg("GIFを読み込めませんでした: " + err.message, true));
+          if (hasMsmData()) {
+            msmGifCard.classList.remove("hidden");
+            setGif(msmGifImg, manifest.msm.msm_gif, manifest.msm.reference_utc);
+          } else {
+            msmGifCard.classList.add("hidden");
+          }
+          setGif(japanGifImg, manifest.japan_gif, manifest.reference_utc);
+          setGif(globalGifImg, manifest.global_gif, manifest.reference_utc);
+        }
+      } else {
+        playerControls.classList.remove("hidden");
+        pngViewer.classList.remove("hidden");
+        gifViewer.classList.add("hidden");
+        pngViewer.classList.toggle("dual", mode === "both");
+
+        msmCard.classList.toggle("hidden", mode !== "msm");
+        japanCard.classList.toggle("hidden", !(mode === "japan" || mode === "both"));
+        globalCard.classList.toggle("hidden", !(mode === "global" || mode === "both"));
+
+        updateHeaderAndTimelineUI();
+        const nextFrames = getActiveFrames();
+        const nextIdx = prevIso ? findMatchingFrameIndex(nextFrames, prevIso) : 0;
+        setFrame(nextIdx);
+        if (manifest) preloadForMode(mode);
+      }
+    }
+
+    async function renderCommentary(comm) {
+      let data = comm;
+      if (!data) {
+        try {
+          if (source === "github") {
+            data = await (await ghRaw("output/commentary.json", { noStore: true })).json();
+          } else {
+            const r = await fetch("commentary.json?t=" + Date.now());
+            if (r.ok) data = await r.json();
+          }
+        } catch (_) {}
+      }
+      const card = document.getElementById("commentaryCard");
+      if (!data || !data.overview) {
+        card.classList.add("hidden");
+        return;
+      }
+      card.classList.remove("hidden");
+      document.getElementById("commentaryTitle").textContent = `📝 11日間の天気概況解説（GSM初期時刻: ${data.reference_jst || ""}）`;
+      document.getElementById("commentaryBadge").textContent = data.source_label || "";
+      document.getElementById("commentaryOverview").textContent = data.overview;
+      const secWrap = document.getElementById("commentarySections");
+      secWrap.innerHTML = "";
+      (data.sections || []).forEach((s) => {
+        const div = document.createElement("div");
+        div.className = "commentary-sec";
+        const h3 = document.createElement("h3");
+        h3.textContent = s.heading;
+        const p = document.createElement("p");
+        p.textContent = s.body;
+        div.appendChild(h3);
+        div.appendChild(p);
+        secWrap.appendChild(div);
+      });
+      document.getElementById("commentaryCaution").textContent = data.caution || "";
+    }
+
+    playBtn.addEventListener("click", () => (isPlaying ? stopPlay() : startPlay()));
+    document.getElementById("firstBtn").addEventListener("click", () => { stopPlay(); setFrame(0); });
+    prevBtn.addEventListener("click", () => { stopPlay(); setFrame(currentIdx - 1); });
+    nextBtn.addEventListener("click", () => { stopPlay(); setFrame(currentIdx + 1); });
+    document.getElementById("prevDayBtn").addEventListener("click", () => {
+      stopPlay();
+      const jump = Math.max(1, Math.round(24 / getActiveStepHours()));
+      setFrame(currentIdx - jump);
+    });
+    document.getElementById("nextDayBtn").addEventListener("click", () => {
+      stopPlay();
+      const jump = Math.max(1, Math.round(24 / getActiveStepHours()));
+      setFrame(currentIdx + jump);
+    });
+
+    slider.addEventListener("input", (e) => {
+      stopPlay();
+      setFrame(parseInt(e.target.value, 10));
+    });
+
+    speedSelect.addEventListener("change", () => {
+      if (isPlaying) {
+        clearTimeout(timerId);
+        scheduleNextTick();
+      }
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode, true));
+    });
+
+    document.getElementById("ghSave").addEventListener("click", () => {
+      ghStore.set("owner", document.getElementById("ghOwner").value.trim());
+      ghStore.set("repo", document.getElementById("ghRepo").value.trim());
+      ghStore.set("branch", document.getElementById("ghBranch").value.trim());
+      ghStore.set("token", document.getElementById("ghToken").value.trim());
+      location.reload();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && e.target.tagName === "INPUT" && e.target.type !== "range") return;
+      if (currentMode === "gif" || !manifest) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        isPlaying ? stopPlay() : startPlay();
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        stopPlay();
+        const jump = e.shiftKey ? Math.max(1, Math.round(24 / getActiveStepHours())) : 1;
+        setFrame(currentIdx + jump);
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        stopPlay();
+        const jump = e.shiftKey ? Math.max(1, Math.round(24 / getActiveStepHours())) : 1;
+        setFrame(currentIdx - jump);
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
