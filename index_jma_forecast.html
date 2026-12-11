@@ -374,6 +374,47 @@
       .cb .nm { font-size: 10px; }
     }
     .zoom-inner.dragging { transition: none; }
+    /* Map name, shown only when two maps are side by side */
+    .map-cap { display: none; }
+    .viewer-grid.dual .map-cap {
+      display: block;
+      width: 100%;
+      padding: 4px 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: #1e293b;
+    }
+    /* Legend (the map images carry no text) */
+    .legend-card {
+      width: 100%;
+      max-width: 1060px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      margin: 12px 0;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+    .legend-card summary { cursor: pointer; font-weight: 700; color: #e0f2fe; }
+    .legend-body { display: grid; gap: 10px; margin-top: 10px; }
+    .lg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .lg-row > .lg-k { min-width: 5.5em; font-weight: 700; color: #e2e8f0; }
+    .lg-bar { display: flex; flex: 1 1 260px; max-width: 520px; }
+    .lg-bar > div { flex: 1; display: flex; flex-direction: column; }
+    .lg-bar .sw { height: 12px; }
+    .lg-bar > div:first-child .sw { border-radius: 3px 0 0 3px; }
+    .lg-bar > div:last-child .sw { border-radius: 0 3px 3px 0; }
+    .lg-bar .tk { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; transform: translateX(-50%); white-space: nowrap; }
+    .lg-bar > div:first-child .tk { transform: none; }
+    .lg-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .lg-chip .c { display: inline-block; width: 22px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.6); }
+    .lg-line { display: inline-block; width: 26px; height: 0; border-top: 1.5px solid #e2e8f0; vertical-align: middle; }
+    .lg-line.bold { border-top-width: 3px; }
+    /* GSM maps draw dark lines on a light sea: show the samples the same way */
+    .lg-line.dark { border-top-color: #263238; background: #e5eff8; padding: 5px 3px; box-sizing: content-box; height: 0; border-radius: 3px; background-clip: padding-box; outline: 4px solid #e5eff8; margin: 0 4px; }
+    .lg-src { font-size: 0.74rem; color: #94a3b8; }
     .zoom-inner.zoomed { cursor: grab; }
     .zoom-inner.picking { cursor: crosshair; }
     /* Crossfade: the previous frame is laid over the new one and faded out */
@@ -650,24 +691,19 @@
         <button class="zoom-btn badge-btn" id="badgeBtn" title="都市の気温・湿度・風の表示を切り替えます">温湿度・風</button>
       </div>
       <div class="map-card hidden" id="japanCard">
+        <div class="map-cap">日本近辺・フィリピン海（GSM）</div>
         <img id="japanImg" alt="JMA GSM 日本近辺・フィリピン海予報" />
       </div>
       <div class="map-card hidden" id="globalCard">
+        <div class="map-cap">全球（GSM）</div>
         <img id="globalImg" alt="JMA GSM 全球予報" />
       </div>
     </div>
 
-    <div class="viewer-grid dual hidden" id="gifViewer">
-      <div class="map-card" id="msmGifCard">
-        <img id="msmGifImg" alt="JMA MSM 日本詳細 GIF" />
-      </div>
-      <div class="map-card">
-        <img id="japanGifImg" alt="JMA GSM 日本近辺 GIF" />
-      </div>
-      <div class="map-card">
-        <img id="globalGifImg" alt="JMA GSM 全球 GIF" />
-      </div>
-    </div>
+    <details class="legend-card" id="legendCard">
+      <summary>凡例・出典</summary>
+      <div class="legend-body" id="legendBody"></div>
+    </details>
 
     <section class="commentary-card hidden" id="commentaryCard">
       <div class="commentary-header">
@@ -824,17 +860,12 @@
 
     const playerControls = document.getElementById("playerControls");
     const pngViewer = document.getElementById("pngViewer");
-    const gifViewer = document.getElementById("gifViewer");
     const msmCard = document.getElementById("msmCard");
     const japanCard = document.getElementById("japanCard");
     const globalCard = document.getElementById("globalCard");
     const msmImg = document.getElementById("msmImg");
     const japanImg = document.getElementById("japanImg");
     const globalImg = document.getElementById("globalImg");
-    const msmGifCard = document.getElementById("msmGifCard");
-    const msmGifImg = document.getElementById("msmGifImg");
-    const japanGifImg = document.getElementById("japanGifImg");
-    const globalGifImg = document.getElementById("globalGifImg");
 
     function hasMsmData() {
       return !!(manifest && manifest.msm && manifest.msm.frames && manifest.msm.frames.length);
@@ -1497,7 +1528,7 @@
       const order = [...items].sort((a, b) => a.c.tier - b.c.tier);
       for (const it of order) {
         // the pill is centred on the city; major cities may move up/down (with a leader line) to make room
-        const shifts = it.c.tier === 1 ? [0, -1, 1, -2, 2] : [0];
+        const shifts = it.c.tier === 1 ? [0, -1, 1] : [0];
         let placed = null;
         for (const withName of it.c.tier === 1 ? [true, false] : [true]) { // only major cities may drop the name
           for (const k of shifts) {
@@ -1534,6 +1565,44 @@
     window.addEventListener("resize", scheduleBadges);
     msmImg.addEventListener("load", scheduleBadges); // the card height is known once the first image is in
 
+    // ---- Legend ---------------------------------------------------------------
+    const legendCard = document.getElementById("legendCard");
+    legendCard.open = ghStore.get("legend") !== "0";
+    legendCard.addEventListener("toggle", () => ghStore.set("legend", legendCard.open ? "1" : "0"));
+    function precipBar(levels, colors) {
+      // colours[k] fills levels[k]..levels[k+1]; the last colour is "more than the last level"
+      let h = '<div class="lg-bar">';
+      for (let k = 0; k < levels.length; k++) {
+        h += `<div><span class="sw" style="background:${colors[k]}"></span><span class="tk">${k === levels.length - 1 ? levels[k] + "+" : levels[k]}</span></div>`;
+      }
+      return h + "</div>";
+    }
+    function renderLegend(mode) {
+      const lg = manifest && manifest.legend;
+      const body = document.getElementById("legendBody");
+      if (!lg) { body.innerHTML = ""; return; }
+      const rows = [];
+      if (mode === "msm" && hasMsmData()) {
+        const m = manifest.msm;
+        const st = m.badge_style || {};
+        rows.push(`<div class="lg-row"><span class="lg-k">降水量<br><small>mm/前${m.step_hours}時間</small></span>${precipBar(lg.msm_levels, lg.precip_colors)}</div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k">雲</span><span class="lg-chip"><span class="c" style="background:linear-gradient(90deg,#1b3a5c,#f1f5f9)"></span>白い幕（濃いほど雲が多い）</span></div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k">等圧線</span><span><span class="lg-line"></span> 海面気圧 4hPaごと（数字は 8hPaごと）</span><span><b style="color:#ff6b6b">L</b> 低気圧　<b style="color:#74c0fc">H</b> 高気圧</span></div>`);
+        if (st.rh_classes) {
+          rows.push(`<div class="lg-row"><span class="lg-k">温湿度・風</span><span>都市ごとに <b>気温(℃) ｜ 湿度(%) ｜ 風</b>（左上のボタンで表示・非表示）</span></div>`);
+          rows.push(`<div class="lg-row"><span class="lg-k">湿度</span>${st.rh_classes.map((c) => `<span class="lg-chip"><span class="c" style="background:${c[1]}"></span>${c[2]}%</span>`).join("")}</div>`);
+          const wl = ["2以下", "5以下", "8以下", "8超（数字も表示）"];
+          rows.push(`<div class="lg-row"><span class="lg-k">風 (m/s)</span>${st.wind_classes.map((c, i) => `<span class="lg-chip"><svg width="14" height="14" viewBox="-8 -8 16 16" style="background:#0b1220;border-radius:3px"><path d="${ARROW}" fill="${c[1]}" transform="rotate(90)"/></svg>${wl[i]}</span>`).join("")}<span>矢印は風が吹いていく向き、○はほぼ無風</span></div>`);
+        }
+        rows.push(`<div class="lg-row lg-src">出典: 気象庁メソモデル (MSM 5km)。データは AWS Open Data（open-meteo）。点線より先のコマは1つ前の 00Z/12Z の回</div>`);
+      } else {
+        rows.push(`<div class="lg-row"><span class="lg-k">降水量<br><small>mm/前12時間</small></span>${precipBar(lg.gsm_levels, lg.precip_colors)}<span>（+6h のコマは前6時間、初期時刻は降水なし）</span></div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k">等圧線</span><span><span class="lg-line dark"></span> 海面気圧 4hPaごと</span><span><span class="lg-line dark bold"></span> 20hPaごと（数字付き）</span><span><b style="color:#dc2626">L</b> 低気圧　<b style="color:#1d4ed8">H</b> 高気圧（日本近辺は中心気圧も表示）</span></div>`);
+        rows.push(`<div class="lg-row lg-src">出典: 気象庁全球モデル (GSM 0.5°)。データは AWS Open Data（open-meteo）</div>`);
+      }
+      body.innerHTML = rows.join("");
+    }
+
     function setMode(mode, preserveTimestamp = true) {
       const prevFrames = getActiveFrames();
       const prevIso = (preserveTimestamp && prevFrames[currentIdx]) ? prevFrames[currentIdx].valid_iso : null;
@@ -1544,26 +1613,10 @@
         btn.classList.toggle("active", btn.dataset.mode === mode);
       });
 
-      if (mode === "gif") {
-        playerControls.classList.add("hidden");
-        pngViewer.classList.add("hidden");
-        gifViewer.classList.remove("hidden");
-        if (manifest) {
-          const setGif = (imgEl, rel, ver) =>
-            assetUrl(rel, ver).then((u) => { imgEl.src = u; }).catch((err) => showMsg("GIFを読み込めませんでした: " + err.message, true));
-          if (hasMsmData()) {
-            msmGifCard.classList.remove("hidden");
-            setGif(msmGifImg, manifest.msm.msm_gif, manifest.msm.reference_utc);
-          } else {
-            msmGifCard.classList.add("hidden");
-          }
-          setGif(japanGifImg, manifest.japan_gif, manifest.reference_utc);
-          setGif(globalGifImg, manifest.global_gif, manifest.reference_utc);
-        }
-      } else {
+      {
         playerControls.classList.remove("hidden");
         pngViewer.classList.remove("hidden");
-        gifViewer.classList.add("hidden");
+        renderLegend(mode);
         pngViewer.classList.toggle("dual", mode === "both");
 
         msmCard.classList.toggle("hidden", mode !== "msm");
