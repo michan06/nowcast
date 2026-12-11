@@ -317,17 +317,8 @@
       cursor: pointer;
     }
     .zoom-btn:hover { background: rgba(51, 65, 85, 0.95); }
-    .loc-pin {
-      position: absolute;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: rgba(14, 165, 233, 0.75);
-      border: 2px solid #fff;
-      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.35);
-      pointer-events: none;
-      z-index: 2;
-    }
+    .zoom-inner.dragging { transition: none; }
+    .zoom-inner.zoomed { cursor: grab; }
     .zoom-inner.picking { cursor: crosshair; }
     /* Crossfade: the previous frame is laid over the new one and faded out */
     .map-card img.fade-layer {
@@ -521,7 +512,6 @@
       <button class="tab-btn" data-mode="japan"><span class="long">日本近辺・フィリピン海</span><span class="short">日本近辺</span></button>
       <button class="tab-btn" data-mode="global"><span class="long">全球（世界全体）</span><span class="short">全球</span></button>
       <button class="tab-btn" data-mode="both"><span class="long">2画面並列 (GSM)</span><span class="short">2画面</span></button>
-      <button class="tab-btn" data-mode="gif"><span class="long">GIF表示（GitHub用）</span><span class="short">GIF</span></button>
     </div>
   </header>
 
@@ -574,7 +564,6 @@
       <div class="map-card" id="msmCard">
         <div class="zoom-inner" id="msmZoom">
           <img id="msmImg" alt="JMA MSM 日本詳細予報" />
-          <div class="loc-pin hidden" id="locPin"></div>
         </div>
         <button class="zoom-btn" id="zoomBtn" title="現在地のまわりを拡大します">📍 現在地付近</button>
       </div>
@@ -817,8 +806,8 @@
       }
 
       setMode(currentMode, false);
-      applyZoom();
-      if (zoomOn) locate(true); // refresh the saved location quietly
+      zoomBtn.classList.toggle("hidden", !mapBox());
+      if (mapBox()) locate(true); // start zoomed around the current location
       renderCommentary(manifest.commentary);
     }
 
@@ -1135,12 +1124,14 @@
       }
     }
 
-    // ---- Zoom around the user's location (Japan Detail only) ----------------
-    const ZOOM = 2.2;
+    // ---- Zoom (Japan Detail only) -------------------------------------------
+    // The view is scale z and offset (ox, oy) as fractions of the map card, applied to .zoom-inner.
+    // "📍 現在地付近" zooms to the user's location; pinch (or Ctrl+wheel / trackpad pinch) zooms freely,
+    // and one finger / the mouse drags the map while zoomed.
+    const LOC_ZOOM = 2.2, MAX_ZOOM = 4;
     const msmZoom = document.getElementById("msmZoom");
     const zoomBtn = document.getElementById("zoomBtn");
-    const locPin = document.getElementById("locPin");
-    let zoomOn = ghStore.get("zoom") === "1";
+    const view = { z: 1, ox: 0, oy: 0 };
     let picking = false;
     function savedLoc() {
       try { return JSON.parse(ghStore.get("loc") || "null"); } catch (_) { return null; }
@@ -1148,40 +1139,34 @@
     function mapBox() {
       return manifest && manifest.msm && manifest.msm.map_box;
     }
-    function applyZoom() {
-      const box = mapBox();
-      zoomBtn.classList.toggle("hidden", !box);
-      const loc = savedLoc();
-      if (!zoomOn || !box || !loc) {
-        msmZoom.style.transform = "";
-        locPin.classList.add("hidden");
-        zoomBtn.textContent = "📍 現在地付近";
-        return;
-      }
-      const [lo0, lo1, la0, la1] = box.extent;
-      if (loc.lon < lo0 || loc.lon > lo1 || loc.lat < la0 || loc.lat > la1) {
-        zoomOn = false;
-        showMsg("現在地が日本詳細の地図の範囲外のため、拡大できません。", false);
-        applyZoom();
-        return;
-      }
-      const fx = box.x0 + ((loc.lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0);
-      const fy = box.y0 + ((la1 - loc.lat) / (la1 - la0)) * (box.y1 - box.y0);
-      const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-      const tx = clamp(50 - ZOOM * fx * 100, 100 - 100 * ZOOM, 0);
-      const ty = clamp(50 - ZOOM * fy * 100, 100 - 100 * ZOOM, 0);
-      msmZoom.style.transform = `translate(${tx.toFixed(3)}%, ${ty.toFixed(3)}%) scale(${ZOOM})`;
-      locPin.style.left = (fx * 100).toFixed(3) + "%";
-      locPin.style.top = (fy * 100).toFixed(3) + "%";
-      locPin.style.transform = `translate(-50%, -50%) scale(${(1 / ZOOM).toFixed(3)})`;
-      locPin.classList.remove("hidden");
-      zoomBtn.textContent = "🗾 全体";
+    function renderView(animate) {
+      view.z = Math.min(MAX_ZOOM, Math.max(1, view.z));
+      // keep the image covering the card
+      view.ox = Math.min(0, Math.max(1 - view.z, view.ox));
+      view.oy = Math.min(0, Math.max(1 - view.z, view.oy));
+      msmZoom.classList.toggle("dragging", !animate);
+      msmZoom.style.transform = view.z === 1 ? "" : `translate(${(view.ox * 100).toFixed(3)}%, ${(view.oy * 100).toFixed(3)}%) scale(${view.z.toFixed(4)})`;
+      msmZoom.classList.toggle("zoomed", view.z > 1.001);
+      if (!picking) zoomBtn.textContent = view.z > 1.001 ? "🗾 全体" : "📍 現在地付近";
     }
-    function zoomTo(loc) {
-      ghStore.set("loc", JSON.stringify(loc));
-      zoomOn = true;
-      ghStore.set("zoom", "1");
-      applyZoom();
+    // Put the image point (fx, fy) (fractions of the image) at the card centre with zoom z
+    function centreOn(fx, fy, z, animate) {
+      view.z = z;
+      view.ox = 0.5 - z * fx;
+      view.oy = 0.5 - z * fy;
+      renderView(animate);
+    }
+    function lonLatToFrac(loc) {
+      const box = mapBox();
+      if (!box) return null;
+      const [lo0, lo1, la0, la1] = box.extent;
+      if (loc.lon < lo0 || loc.lon > lo1 || loc.lat < la0 || loc.lat > la1) return null;
+      return [box.x0 + ((loc.lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0), box.y0 + ((la1 - loc.lat) / (la1 - la0)) * (box.y1 - box.y0)];
+    }
+    function zoomToLoc(loc, animate) {
+      const f = lonLatToFrac(loc);
+      if (!f) { showMsg("現在地が日本詳細の地図の範囲外のため、拡大できません。", false); return; }
+      centreOn(f[0], f[1], LOC_ZOOM, animate);
     }
     function startPicking(reason) {
       picking = true;
@@ -1189,34 +1174,115 @@
       zoomBtn.textContent = "📍 地図を押してください";
       showMsg(reason + "地図の見たい場所を押すと、そこを中心に拡大します（次からはその場所を使います）。", false);
     }
-    function locate(silent) {
+    // auto: on page load (no prompts or messages when the location is not available)
+    function locate(auto) {
+      const fallback = (reason) => {
+        if (savedLoc()) zoomToLoc(savedLoc(), !auto);
+        else if (!auto) startPicking(reason);
+      };
       if (!navigator.geolocation || !window.isSecureContext) {
-        if (!silent) {
-          if (savedLoc()) zoomTo(savedLoc());
-          else startPicking("この画面では現在地を取得できません（https のページでのみ使えます）。");
-        }
+        fallback("この画面では現在地を取得できません（https のページでのみ使えます）。");
         return;
       }
-      if (!silent) zoomBtn.textContent = "⌛ 取得中…";
+      if (!auto) zoomBtn.textContent = "⌛ 取得中…";
+      if (auto && savedLoc()) zoomToLoc(savedLoc(), false); // show the last place at once, then refine
       navigator.geolocation.getCurrentPosition(
         (p) => {
           const loc = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) };
-          if (silent) { ghStore.set("loc", JSON.stringify(loc)); applyZoom(); } else zoomTo(loc);
+          ghStore.set("loc", JSON.stringify(loc));
+          if (!auto || !userMoved) zoomToLoc(loc, true);
         },
-        (err) => {
-          if (silent) return;
-          if (savedLoc()) zoomTo(savedLoc());
-          else startPicking(`現在地を取得できませんでした（${err.message}）。`);
-        },
-        { timeout: 10000, maximumAge: 30 * 60 * 1000 }
+        (err) => { renderView(true); if (!auto || !savedLoc()) fallback(`現在地を取得できませんでした（${err.message}）。`); },
+        { timeout: 10000, maximumAge: 10 * 60 * 1000 }
       );
     }
     zoomBtn.addEventListener("click", () => {
-      if (picking) { picking = false; msmZoom.classList.remove("picking"); showMsg(""); applyZoom(); return; }
-      if (zoomOn) { zoomOn = false; ghStore.set("zoom", "0"); applyZoom(); return; }
+      if (picking) { picking = false; msmZoom.classList.remove("picking"); showMsg(""); renderView(true); return; }
+      if (view.z > 1.001) { view.z = 1; renderView(true); return; }
       showMsg("");
       locate(false);
     });
+
+    // --- gestures
+    let userMoved = false; // the user zoomed or dragged: a late location answer no longer moves the map
+    const card = () => msmZoom.parentElement.getBoundingClientRect();
+    function zoomAt(clientX, clientY, newZ) {
+      const r = card();
+      const mx = (clientX - r.left) / r.width, my = (clientY - r.top) / r.height;
+      const px = (mx - view.ox) / view.z, py = (my - view.oy) / view.z; // image point under the finger
+      view.z = Math.min(MAX_ZOOM, Math.max(1, newZ));
+      view.ox = mx - px * view.z;
+      view.oy = my - py * view.z;
+      renderView(false);
+    }
+    let gesture = null;
+    const touchMid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+    const touchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    msmZoom.addEventListener("touchstart", (e) => {
+      if (picking) return;
+      if (e.touches.length === 2) {
+        const [mx, my] = touchMid(e.touches);
+        const r = card();
+        gesture = { kind: "pinch", d0: touchDist(e.touches), z0: view.z,
+          px: ((mx - r.left) / r.width - view.ox) / view.z, py: ((my - r.top) / r.height - view.oy) / view.z };
+      } else if (e.touches.length === 1 && view.z > 1.001) {
+        gesture = { kind: "pan", x: e.touches[0].clientX, y: e.touches[0].clientY, ox: view.ox, oy: view.oy };
+      }
+    }, { passive: true });
+    msmZoom.addEventListener("touchmove", (e) => {
+      if (!gesture) return;
+      e.preventDefault(); // no page scroll / browser zoom while handling the map
+      userMoved = true;
+      const r = card();
+      if (gesture.kind === "pinch" && e.touches.length >= 2) {
+        const [mx, my] = touchMid(e.touches);
+        view.z = Math.min(MAX_ZOOM, Math.max(1, gesture.z0 * (touchDist(e.touches) / gesture.d0)));
+        view.ox = (mx - r.left) / r.width - gesture.px * view.z;
+        view.oy = (my - r.top) / r.height - gesture.py * view.z;
+        renderView(false);
+      } else if (gesture.kind === "pan" && e.touches.length === 1) {
+        view.ox = gesture.ox + (e.touches[0].clientX - gesture.x) / r.width;
+        view.oy = gesture.oy + (e.touches[0].clientY - gesture.y) / r.height;
+        renderView(false);
+      }
+    }, { passive: false });
+    msmZoom.addEventListener("touchend", (e) => {
+      if (e.touches.length === 1 && view.z > 1.001) {
+        gesture = { kind: "pan", x: e.touches[0].clientX, y: e.touches[0].clientY, ox: view.ox, oy: view.oy };
+      } else if (e.touches.length === 0) {
+        gesture = null;
+        renderView(true);
+      }
+    });
+    // Desktop: Ctrl+wheel (and trackpad pinch, which arrives as Ctrl+wheel) zooms; dragging pans
+    msmZoom.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      userMoved = true;
+      zoomAt(e.clientX, e.clientY, view.z * Math.exp(-e.deltaY * 0.01));
+    }, { passive: false });
+    let drag = null;
+    msmZoom.addEventListener("mousedown", (e) => {
+      if (picking || view.z <= 1.001 || e.button !== 0) return;
+      e.preventDefault();
+      drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy };
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!drag) return;
+      userMoved = true;
+      const r = card();
+      view.ox = drag.ox + (e.clientX - drag.x) / r.width;
+      view.oy = drag.oy + (e.clientY - drag.y) / r.height;
+      renderView(false);
+    });
+    window.addEventListener("mouseup", () => { drag = null; });
+    msmZoom.addEventListener("dblclick", (e) => {
+      if (picking) return;
+      userMoved = true;
+      zoomAt(e.clientX, e.clientY, view.z > 1.001 ? 1 : LOC_ZOOM);
+    });
+
+    // Picking a place on a page without location access
     msmZoom.addEventListener("click", (e) => {
       const box = mapBox();
       if (!picking || !box) return;
@@ -1229,7 +1295,9 @@
       picking = false;
       msmZoom.classList.remove("picking");
       showMsg("");
-      zoomTo({ lat: +lat.toFixed(3), lon: +lon.toFixed(3) });
+      const loc = { lat: +lat.toFixed(3), lon: +lon.toFixed(3) };
+      ghStore.set("loc", JSON.stringify(loc));
+      zoomToLoc(loc, true);
     });
 
     function setMode(mode, preserveTimestamp = true) {
