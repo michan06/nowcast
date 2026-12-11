@@ -330,6 +330,35 @@
       font-size: 0.75rem;
       color: var(--muted);
     }
+    /* Keep the title, the view tabs and the transport buttons on one line each */
+    .short { display: none; }
+    .title-group { min-width: 0; max-width: 100%; }
+    .title-group h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mode-tabs, .transport-btns {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+    .mode-tabs::-webkit-scrollbar, .transport-btns::-webkit-scrollbar { display: none; }
+    .tab-btn, button.ctrl { white-space: nowrap; flex: 0 0 auto; }
+    @media (max-width: 640px) {
+      .long { display: none; }
+      .short { display: inline; }
+      header { padding: 8px 10px; gap: 6px; }
+      .title-group h1 { font-size: 0.98rem; }
+      .meta-info { font-size: 0.72rem; }
+      .mode-tabs { gap: 4px; width: 100%; }
+      .tab-btn { padding: 5px 9px; font-size: 0.8rem; }
+      main { padding: 8px 6px 16px; }
+      .controls-card { padding: 8px 8px; }
+      .transport-btns { gap: 4px; width: 100%; }
+      button.ctrl { padding: 6px 7px; font-size: 0.8rem; }
+      button.ctrl.primary { min-width: 0; }
+      .valid-badge { font-size: 0.92rem; }
+      .viewer-grid.dual { grid-template-columns: 1fr; }
+    }
+
     .settings-card {
       width: 100%;
       background: var(--panel);
@@ -396,33 +425,19 @@
 <body>
   <header>
     <div class="title-group">
-      <h1>気象庁 メソモデル (MSM) / 全球モデル (GSM) 予報ビューア</h1>
+      <h1><span class="long">気象庁 メソモデル (MSM) / 全球モデル (GSM) 予報ビューア</span><span class="short">気象庁 MSM / GSM 予報ビューア</span></h1>
       <div class="meta-info" id="metaInfo">データ読込中...</div>
     </div>
     <div class="mode-tabs">
-      <button class="tab-btn active" data-mode="msm" id="msmTabBtn">日本詳細 (MSM)</button>
-      <button class="tab-btn" data-mode="japan">日本近辺・フィリピン海</button>
-      <button class="tab-btn" data-mode="global">全球（世界全体）</button>
-      <button class="tab-btn" data-mode="both">2画面並列 (GSM)</button>
-      <button class="tab-btn" data-mode="gif">GIF表示（GitHub用）</button>
+      <button class="tab-btn active" data-mode="msm" id="msmTabBtn"><span class="long">日本詳細 (MSM)</span><span class="short">日本詳細</span></button>
+      <button class="tab-btn" data-mode="japan"><span class="long">日本近辺・フィリピン海</span><span class="short">日本近辺</span></button>
+      <button class="tab-btn" data-mode="global"><span class="long">全球（世界全体）</span><span class="short">全球</span></button>
+      <button class="tab-btn" data-mode="both"><span class="long">2画面並列 (GSM)</span><span class="short">2画面</span></button>
+      <button class="tab-btn" data-mode="gif"><span class="long">GIF表示（GitHub用）</span><span class="short">GIF</span></button>
     </div>
   </header>
 
   <main>
-    <details class="settings-card hidden" id="ghSettings">
-      <summary>GitHub 接続設定（外から見るとき）</summary>
-      <div class="settings-form">
-        <label>オーナー（GitHubユーザー名）<input id="ghOwner" placeholder="michan06" autocomplete="off" /></label>
-        <label>リポジトリ名<input id="ghRepo" placeholder="weather-forecast-jma" autocomplete="off" /></label>
-        <label>ブランチ<input id="ghBranch" placeholder="latest-forecast" autocomplete="off" /></label>
-        <label>トークン（読み取り専用）<input id="ghToken" type="password" autocomplete="off" /></label>
-      </div>
-      <p class="settings-note">
-        設定はこのブラウザの中だけに保存されます。トークンは GitHub の fine-grained トークンで、
-        対象リポジトリを weather-forecast-jma だけ、権限を「Contents: Read-only」だけにしたものを使ってください。
-      </p>
-      <button class="ctrl primary" id="ghSave">保存して読み込む</button>
-    </details>
     <div class="msg-box hidden" id="msgBox"></div>
 
     <div class="controls-card" id="playerControls">
@@ -443,7 +458,7 @@
       <div class="btn-row">
         <div class="transport-btns">
           <button class="ctrl primary" id="playBtn">▶ 再生</button>
-          <button class="ctrl" id="firstBtn" title="初期時刻へ">⏮ +0h</button>
+          <button class="ctrl" id="firstBtn" title="いまの時刻のコマへ">⏮ 現在</button>
           <button class="ctrl" id="prevDayBtn" title="24時間戻る">-24h</button>
           <button class="ctrl" id="prevBtn" title="前のコマ (←キー)">◀ -3h</button>
           <button class="ctrl" id="nextBtn" title="次のコマ (→キー)">+3h ▶</button>
@@ -455,8 +470,8 @@
           </label>
           <label for="speedSelect">再生速度:</label>
           <select id="speedSelect">
-            <option value="1000">もっとゆっくり (0.25x)</option>
-            <option value="500" selected>ゆっくり (0.5x)</option>
+            <option value="1000" selected>もっとゆっくり (0.25x)</option>
+            <option value="500">ゆっくり (0.5x)</option>
             <option value="260">標準 (1.0x)</option>
             <option value="140">速め (2.0x)</option>
             <option value="80">高速 (3.5x)</option>
@@ -498,6 +513,21 @@
       <div class="commentary-sections" id="commentarySections"></div>
       <div class="commentary-caution" id="commentaryCaution"></div>
     </section>
+
+    <details class="settings-card hidden" id="ghSettings">
+      <summary>GitHub 接続設定（外から見るとき）</summary>
+      <div class="settings-form">
+        <label>オーナー（GitHubユーザー名）<input id="ghOwner" placeholder="michan06" autocomplete="off" /></label>
+        <label>リポジトリ名<input id="ghRepo" placeholder="weather-forecast-jma" autocomplete="off" /></label>
+        <label>ブランチ<input id="ghBranch" placeholder="latest-forecast" autocomplete="off" /></label>
+        <label>トークン（読み取り専用）<input id="ghToken" type="password" autocomplete="off" /></label>
+      </div>
+      <p class="settings-note">
+        設定はこのブラウザの中だけに保存されます。トークンは GitHub の fine-grained トークンで、
+        対象リポジトリを weather-forecast-jma だけ、権限を「Contents: Read-only」だけにしたものを使ってください。
+      </p>
+      <button class="ctrl primary" id="ghSave">保存して読み込む</button>
+    </details>
   </main>
 
   <footer>
@@ -531,7 +561,7 @@
 
     async function ghRaw(path, opts = {}) {
       const c = ghCfg();
-      if (!c.token) throw new NeedSettings("「GitHub 接続設定」にトークンを入れてください。");
+      if (!c.token) throw new NeedSettings("いちばん下の「GitHub 接続設定」にトークンを入れてください。");
       const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}?ref=${encodeURIComponent(c.branch)}`;
       const res = await fetch(url, {
         cache: opts.noStore ? "no-store" : "default",
@@ -674,7 +704,9 @@
       } catch (err) {
         metaInfo.textContent = "予報データを読み込めませんでした。";
         if (source === "github") {
-          document.getElementById("ghSettings").open = true;
+          const st = document.getElementById("ghSettings");
+          st.open = true;
+          setTimeout(() => st.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
           showMsg(err instanceof NeedSettings ? err.message : "読み込みに失敗しました: " + err.message, !(err instanceof NeedSettings));
         } else {
           showMsg("manifest.json の読込に失敗しました。ローカルHTTPサーバー経由で開いてください。", true);
@@ -690,6 +722,18 @@
 
       setMode(currentMode, false);
       renderCommentary(manifest.commentary);
+    }
+
+    // The frame whose valid time is closest to now (the first / last frame when now is outside the forecast)
+    function nowIndex(frames) {
+      if (!frames.length) return 0;
+      const now = Date.now();
+      let best = 0, bestDiff = Infinity;
+      frames.forEach((f, i) => {
+        const d = Math.abs(Date.parse(f.valid_iso || "") - now);
+        if (d < bestDiff) { bestDiff = d; best = i; }
+      });
+      return best;
     }
 
     function updateHeaderAndTimelineUI() {
@@ -807,8 +851,10 @@
       const f = frames[currentIdx];
       slider.value = currentIdx;
       validJst.textContent = `予想: ${f.valid_jst}`;
-      const dayStr = (f.lead_hours / 24).toFixed(1).replace(".0", "");
-      leadPill.textContent = `+${f.lead_hours}h (${dayStr}日後)`;
+      // Hours from now (the frame nearest to now is "現在"); the hours from the initial time follow in small type
+      const rel = Math.round((Date.parse(f.valid_iso || "") - Date.now()) / 3600000);
+      const relTxt = currentIdx === nowIndex(frames) ? "現在" : `今から${rel > 0 ? "+" : ""}${rel}h`;
+      leadPill.textContent = `${relTxt} (初期+${f.lead_hours}h)`;
 
       if (currentMode === "msm" && hasMsmData()) {
         showFrame(msmImg, "msm", currentIdx);
@@ -842,7 +888,7 @@
       const frames = getActiveFrames();
       if (isPlaying || !frames.length) return;
       if (currentIdx >= frames.length - 1) {
-        setFrame(0);
+        setFrame(nowIndex(frames));
       }
       isPlaying = true;
       playBtn.textContent = "⏸ 一時停止";
@@ -914,7 +960,7 @@
 
         updateHeaderAndTimelineUI();
         const nextFrames = getActiveFrames();
-        const nextIdx = prevIso ? findMatchingFrameIndex(nextFrames, prevIso) : 0;
+        const nextIdx = prevIso ? findMatchingFrameIndex(nextFrames, prevIso) : nowIndex(nextFrames);
         setFrame(nextIdx);
         if (manifest) preloadForMode(mode);
       }
@@ -958,7 +1004,7 @@
     }
 
     playBtn.addEventListener("click", () => (isPlaying ? stopPlay() : startPlay()));
-    document.getElementById("firstBtn").addEventListener("click", () => { stopPlay(); setFrame(0); });
+    document.getElementById("firstBtn").addEventListener("click", () => { stopPlay(); setFrame(nowIndex(getActiveFrames())); });
     prevBtn.addEventListener("click", () => { stopPlay(); setFrame(currentIdx - 1); });
     nextBtn.addEventListener("click", () => { stopPlay(); setFrame(currentIdx + 1); });
     document.getElementById("prevDayBtn").addEventListener("click", () => {
