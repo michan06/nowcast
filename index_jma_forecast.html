@@ -535,6 +535,30 @@
       margin: 0 0 8px;
       line-height: 1.55;
     }
+    /* "New data" dialog */
+    .update-dlg {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(2, 6, 23, 0.55);
+      padding: 16px;
+    }
+    .update-dlg .box {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      color: var(--text);
+    }
+    .update-dlg .box h2 { margin: 0 0 8px; font-size: 1.05rem; color: #e0f2fe; }
+    .update-dlg .box p { margin: 0 0 14px; font-size: 0.9rem; line-height: 1.5; color: #cbd5e1; }
+    .update-dlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
     .msg-box {
       width: 100%;
       border-radius: 8px;
@@ -675,6 +699,16 @@
     キーボード操作: [Space] 再生/停止 ・ [← / →] 1コマ移動 ・ [Shift + ← / →] 24時間移動 | 出典: 気象庁 MSM / GSM (via AWS Open Data)
   </footer>
 
+  <div class="update-dlg hidden" id="updateDlg" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
+    <div class="box">
+      <h2 id="updateTitle">新しい予報データがあります</h2>
+      <p id="updateText"></p>
+      <div class="btns">
+        <button class="ctrl" id="updateNo">あとで</button>
+        <button class="ctrl primary" id="updateYes">更新する</button>
+      </div>
+    </div>
+  </div>
   <script>
     let manifest = null;
     let currentIdx = 0;
@@ -699,13 +733,15 @@
     }
 
     class NeedSettings extends Error {}
+    let dataUpdated = false;
 
     async function ghRaw(path, opts = {}) {
       const c = ghCfg();
       if (!c.token) throw new NeedSettings("いちばん下の「GitHub 接続設定」にトークンを入れてください。");
       const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}?ref=${encodeURIComponent(c.branch)}`;
       const res = await fetch(url, {
-        cache: opts.noStore ? "no-store" : "default",
+        // after a data update, revalidate so images with the same name are not taken from the old cache
+        cache: opts.noStore ? "no-store" : dataUpdated ? "no-cache" : "default",
         headers: {
           Authorization: `Bearer ${c.token}`,
           Accept: "application/vnd.github.raw+json",
@@ -1624,6 +1660,10 @@
     window.addEventListener("keydown", (e) => {
       if (e.target && e.target.tagName === "INPUT" && e.target.type !== "range") return;
       if (currentMode === "gif" || !manifest) return;
+      if (!document.getElementById("updateDlg").classList.contains("hidden")) {
+        if (e.key === "Escape") document.getElementById("updateNo").click();
+        return; // the dialog's buttons handle Enter / Space themselves
+      }
       if (e.code === "Space") {
         e.preventDefault();
         isPlaying ? stopPlay() : startPlay();
@@ -1639,6 +1679,64 @@
         setFrame(currentIdx - jump);
       }
     });
+
+    // ---- New data while the page is open ------------------------------------
+    // Every 10 minutes (and when the page comes back to the front) the manifest is checked; when the
+    // Raspberry Pi has published new data, a dialog offers to switch to it.
+    const updateDlg = document.getElementById("updateDlg");
+    let pendingManifest = null;
+    let dismissedKey = "";
+    const manifestKey = (m) => (m ? [m.generated_jst, m.reference_utc, m.msm && m.msm.reference_utc].join("|") : "");
+    async function fetchManifest() {
+      if (source === "local") {
+        const r = await fetch("manifest.json?t=" + Date.now(), { cache: "no-store" });
+        if (!r.ok) throw new Error("manifest " + r.status);
+        return r.json();
+      }
+      return (await ghRaw("output/manifest.json", { noStore: true })).json();
+    }
+    async function checkForUpdate() {
+      if (!manifest || document.hidden || pendingManifest) return;
+      let m;
+      try { m = await fetchManifest(); } catch (_) { return; }
+      const k = manifestKey(m);
+      if (!k || k === manifestKey(manifest) || k === dismissedKey) return;
+      pendingManifest = m;
+      const parts = [];
+      if (m.msm && (!manifest.msm || m.msm.reference_utc !== manifest.msm.reference_utc)) parts.push(`日本詳細（MSM）: ${m.msm.reference_jst} 初期`);
+      if (m.reference_utc !== manifest.reference_utc) parts.push(`日本近辺・全球（GSM）: ${m.reference_jst} 初期`);
+      document.getElementById("updateText").innerHTML =
+        (parts.length ? parts.map((t) => "・" + t).join("<br>") + "<br>" : "") +
+        `（${m.generated_jst} 更新）<br>表示を新しいデータに切り替えますか？`;
+      updateDlg.classList.remove("hidden");
+      document.getElementById("updateYes").focus();
+    }
+    function applyNewManifest(m) {
+      stopPlay();
+      // old images: blob URLs are freed a little later (the crossfade may still be using one)
+      const old = [...urlCache.values()];
+      setTimeout(() => old.forEach((p) => p.then((u) => { if (String(u).startsWith("blob:")) URL.revokeObjectURL(u); }).catch(() => {})), 5000);
+      urlCache.clear();
+      dataUpdated = true;
+      manifest = m;
+      document.getElementById("msmTabBtn").classList.toggle("hidden", !hasMsmData());
+      if (!hasMsmData() && currentMode === "msm") currentMode = "japan";
+      setMode(currentMode, false); // back to the frame nearest to now, with the new data
+      renderCommentary(manifest.commentary);
+    }
+    document.getElementById("updateYes").addEventListener("click", () => {
+      updateDlg.classList.add("hidden");
+      const m = pendingManifest;
+      pendingManifest = null;
+      if (m) applyNewManifest(m);
+    });
+    document.getElementById("updateNo").addEventListener("click", () => {
+      updateDlg.classList.add("hidden");
+      dismissedKey = manifestKey(pendingManifest); // ask again only when even newer data arrives
+      pendingManifest = null;
+    });
+    setInterval(checkForUpdate, 10 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
 
     init();
   </script>
