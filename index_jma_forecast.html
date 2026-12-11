@@ -240,6 +240,22 @@
       height: auto;
       display: block;
     }
+    .map-card {
+      position: relative;
+    }
+    /* Crossfade: the previous frame is laid over the new one and faded out */
+    .map-card img.fade-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+    }
+    .fade-toggle {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
     .hidden {
       display: none !important;
     }
@@ -434,6 +450,9 @@
           <button class="ctrl" id="nextDayBtn" title="24時間進む">+24h</button>
         </div>
         <div class="speed-group">
+          <label class="fade-toggle" title="再生中、前のコマから次のコマへ少しずつ切り替えます">
+            <input type="checkbox" id="fadeToggle" /> なめらか再生
+          </label>
           <label for="speedSelect">再生速度:</label>
           <select id="speedSelect">
             <option value="1000">もっとゆっくり (0.25x)</option>
@@ -741,12 +760,42 @@
       for (let w = 0; w < 6; w++) worker();
     }
 
+    // Crossfade while playing: lay the previous frame over the new one and fade it out
+    const fadeToggle = document.getElementById("fadeToggle");
+    function swapImage(imgEl, url) {
+      const card = imgEl.parentElement;
+      let top = card.querySelector("img.fade-layer");
+      const old = imgEl.getAttribute("src");
+      if (!fadeToggle.checked || !isPlaying || !old || old === url) {
+        if (top) top.style.opacity = "0";
+        imgEl.src = url;
+        return;
+      }
+      if (!top) {
+        top = document.createElement("img");
+        top.className = "fade-layer";
+        top.alt = "";
+        card.appendChild(top);
+      }
+      const dur = Math.round((parseInt(speedSelect.value, 10) || 500) * 0.85);
+      top.style.transition = "none";
+      top.src = old;
+      top.style.opacity = "1";
+      imgEl.src = url;
+      const start = () => {
+        top.getBoundingClientRect(); // apply opacity 1 before starting the transition
+        top.style.transition = `opacity ${dur}ms linear`;
+        top.style.opacity = "0";
+      };
+      (imgEl.decode ? imgEl.decode().catch(() => {}) : Promise.resolve()).then(start);
+    }
+
     // Show a frame in an <img>, ignoring late answers for frames that are no longer current
     const showSeq = { msm: 0, japan: 0, global: 0 };
     function showFrame(imgEl, kind, idx) {
       const seq = ++showSeq[kind];
       frameUrl(kind, idx)
-        .then((u) => { if (showSeq[kind] === seq) imgEl.src = u; })
+        .then((u) => { if (showSeq[kind] === seq) swapImage(imgEl, u); })
         .catch((err) => { if (showSeq[kind] === seq && err.message !== "no frame") showMsg("画像を読み込めませんでした: " + err.message, true); });
     }
 
@@ -938,6 +987,9 @@
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => setMode(btn.dataset.mode, true));
     });
+
+    fadeToggle.checked = ghStore.get("crossfade") !== "0";
+    fadeToggle.addEventListener("change", () => ghStore.set("crossfade", fadeToggle.checked ? "1" : "0"));
 
     document.getElementById("ghSave").addEventListener("click", () => {
       ghStore.set("owner", document.getElementById("ghOwner").value.trim());
