@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>気象庁 MSM / GSM 気象予報ビューア</title>
   <style>
     :root {
@@ -16,350 +16,156 @@
       --badge-bg: #0369a1;
     }
     * { box-sizing: border-box; }
+    html, body { height: 100%; }
     body {
       margin: 0;
       font-family: "Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
     }
+    .hidden { display: none !important; }
+
+    /* ---- Header: title and tabs ---- */
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--panel-border);
-      padding: 10px 16px;
+      padding: 6px 12px;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      flex: 0 0 auto;
     }
-    .title-group h1 {
+    header h1 {
       margin: 0;
-      font-size: 1.08rem;
+      font-size: 1rem;
       font-weight: 700;
-      letter-spacing: 0.02em;
-    }
-    .meta-info {
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
     }
     .mode-tabs {
       display: flex;
       gap: 6px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
     }
+    .mode-tabs::-webkit-scrollbar { display: none; }
     .tab-btn {
       background: #0f172a;
       color: var(--muted);
       border: 1px solid var(--panel-border);
       border-radius: 6px;
-      padding: 6px 12px;
+      padding: 5px 11px;
       font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.15s;
-    }
-    .tab-btn:hover {
-      color: var(--text);
-      border-color: #64748b;
-    }
-    .tab-btn.active {
-      background: var(--accent);
-      color: #0f172a;
-      border-color: var(--accent);
-    }
-
-    main {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 12px 14px 20px;
-      max-width: 1520px;
-      width: 100%;
-      margin: 0 auto;
-    }
-
-    .controls-card {
-      width: 100%;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
-    }
-    .status-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .valid-badge {
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: #e0f2fe;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: nowrap;
       white-space: nowrap;
-      min-width: 0;
+      flex: 0 0 auto;
     }
-    .lead-pill {
-      background: var(--badge-bg);
-      color: #fff;
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-size: 0.86rem;
-    }
-    .model-pill {
-      background: #065f46;
-      color: #a7f3d0;
-      border: 1px solid #059669;
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-    }
-    .model-pill.gsm-only {
-      background: #1e293b;
-      color: #cbd5e1;
-      border-color: #475569;
-    }
-    .preload-status {
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
+    .tab-btn:hover { color: var(--text); border-color: #64748b; }
+    .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .short { display: none; }
 
-    .slider-wrap {
-      width: 100%;
-      margin: 4px 0 8px;
+    /* ---- Map stage: fills the rest of the window; the maps are clipped to it ---- */
+    .stage {
       position: relative;
-      padding-top: 16px;
-    }
-    /* "now" mark on the slider: a label above and a line through the track */
-    .now-mark {
-      position: absolute;
-      top: 0;
-      transform: translateX(-50%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      pointer-events: none;
-      z-index: 2;
-    }
-    .now-mark .lbl {
-      font-size: 0.68rem;
-      font-weight: 700;
-      line-height: 1;
-      color: #0f172a;
-      background: #fb923c;
-      border-radius: 3px;
-      padding: 1px 4px;
-      pointer-events: auto;
-      cursor: pointer;
-    }
-    .now-mark .line {
-      width: 3px;
-      height: 16px;
-      margin-top: 1px;
-      background: #fb923c;
-      border-radius: 2px;
-    }
-    .now-mark.hidden { display: none; }
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent);
-      cursor: pointer;
-      height: 6px;
-    }
-    /* Date/time labels under the slider, each placed exactly under its frame */
-    .day-ticks {
-      position: relative;
-      height: 1.3em;
-      font-size: 0.72rem;
-      color: var(--muted);
-      user-select: none;
-    }
-    .day-ticks span {
-      position: absolute;
-      top: 0;
-      transform: translateX(-50%);
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .day-ticks span.d {
-      color: #e2e8f0;
-      font-weight: 700;
-    }
-    /* Where the forecast switches to the previous 00Z/12Z run */
-    .ext-mark {
-      position: absolute;
-      top: 17px;
-      height: 18px;
-      border-left: 2px dashed #94a3b8;
-      pointer-events: none;
-      z-index: 1;
-    }
-    .ext-mark.hidden { display: none; }
-    .day-ticks span:hover {
-      color: var(--accent);
-    }
-
-    .btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 8px;
-    }
-    .transport-btns {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-    }
-    button.ctrl {
-      background: #334155;
-      color: var(--text);
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 6px 11px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button.ctrl:hover {
-      background: #475569;
-    }
-    button.ctrl.primary {
-      background: var(--accent);
-      color: #0f172a;
-      border-color: var(--accent);
-      min-width: 96px;
-    }
-    button.ctrl.primary:hover {
-      background: var(--accent-hover);
-    }
-    .speed-group {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-    select {
-      background: #0f172a;
-      color: var(--text);
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 5px 8px;
-      font-size: 0.82rem;
-    }
-
-    .viewer-grid {
-      width: 100%;
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 12px;
-      justify-items: center;
-    }
-    .viewer-grid.dual {
-      grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
-    }
-    .map-card {
-      background: #f8fafc;
-      border-radius: 10px;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow: hidden;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      width: 100%;
-      max-width: 1060px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      background: #0b1220;
     }
-    .viewer-grid.dual .map-card {
-      max-width: 100%;
-    }
-    .map-card img {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-    .map-card {
+    .panes { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr; gap: 2px; background: #020617; }
+    .panes.dual { grid-template-columns: 1fr 1fr; }
+    @media (orientation: portrait) { .panes.dual { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+    .pane {
       position: relative;
+      overflow: hidden;
+      background: #0b1220;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      min-width: 0;
+      min-height: 0;
     }
-    /* Zoom around the user's location: the image (and the fade layer) are scaled inside the card */
+    .pane.can-pan { cursor: grab; }
+    .pane.picking { cursor: crosshair; }
+    /* The image keeps its pixel size; it is moved and scaled with a transform */
     .zoom-inner {
-      position: relative;
-      width: 100%;
+      position: absolute;
+      left: 0;
+      top: 0;
       transform-origin: 0 0;
       transition: transform 0.35s ease;
+      visibility: hidden;
     }
-    .zoom-btn {
+    .zoom-inner.ready { visibility: visible; }
+    .zoom-inner.dragging { transition: none; }
+    .zoom-inner img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+    .zoom-inner img.fade-layer { pointer-events: none; }
+    .map-cap {
+      display: none;
       position: absolute;
-      top: 6px;
-      right: 6px;
+      left: 8px;
+      bottom: auto;
+      top: 8px;
       z-index: 3;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.8);
+      border-radius: 6px;
+      padding: 2px 8px;
+      pointer-events: none;
+    }
+    .panes.dual .map-cap { display: block; }
+    .map-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 4;
       background: rgba(15, 23, 42, 0.82);
       color: #e2e8f0;
       border: 1px solid #64748b;
       border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 0.8rem;
+      padding: 5px 11px;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
     }
-    .zoom-btn:hover { background: rgba(51, 65, 85, 0.95); }
-    .badge-btn { right: auto; left: 6px; }
-    .badge-btn.off { opacity: 0.6; text-decoration: line-through; }
-    /* City badges drawn over the map: [temperature | humidity | wind] with the name below.
-       They keep their size when the map is zoomed; cities are added as space frees up. */
-    .badge-layer {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 2;
-      overflow: hidden;
-    }
+    .map-btn:hover { background: rgba(51, 65, 85, 0.95); }
+    .map-btn.left { right: auto; left: 8px; }
+    .map-btn.off { opacity: 0.6; text-decoration: line-through; }
+    .panes.dual .map-btn { top: 36px; }
+    .panes.dual .map-btn.left { top: 8px; }
+
+    /* City badges drawn over the Japan Detail map: [temperature | humidity | wind] with the name below */
+    .badge-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
     .badge-layer svg.leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-    .cb {
-      position: absolute;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      visibility: hidden;
-      font-family: inherit;
-    }
+    .cb { position: absolute; display: flex; flex-direction: column; align-items: center; visibility: hidden; }
     .cb .pill {
       display: flex;
       border: 1.5px solid #fff;
-      border-radius: 7px;
+      border-radius: 8px;
       overflow: hidden;
       font-weight: 800;
-      font-size: 13px;
+      font-size: 17px;
       line-height: 1;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     }
-    .cb .pill > span {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 20px;
-      min-width: 18px;
-      padding: 0 3px;
-    }
-    .cb .pill .w { background: #0b1220; gap: 2px; padding: 0 4px; }
-    .cb .pill .w svg { width: 14px; height: 14px; display: block; }
+    .cb .pill > span { display: flex; align-items: center; justify-content: center; height: 26px; min-width: 23px; padding: 0 4px; }
+    .cb .pill .w { background: #0b1220; gap: 2px; padding: 0 5px; }
+    .cb .pill .w svg { width: 18px; height: 18px; display: block; }
     .cb .nm {
       margin-top: 1px;
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 700;
       color: #fff;
       line-height: 1.1;
@@ -367,38 +173,114 @@
       text-shadow: 0 0 2px #0f172a, 0 0 2px #0f172a, 0 0 3px #0f172a;
     }
     .cb.no-name .nm { display: none; }
-    @media (max-width: 640px) {
-      .cb .pill { font-size: 12px; }
-      .cb .pill > span { height: 18px; min-width: 16px; padding: 0 2px; }
-      .cb .pill .w svg { width: 12px; height: 12px; }
-      .cb .nm { font-size: 10px; }
+
+    /* Messages over the top of the map */
+    .msg-box {
+      position: absolute;
+      top: 46px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      width: min(560px, calc(100% - 20px));
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      background: rgba(12, 74, 110, 0.92);
+      border: 1px solid #0369a1;
     }
-    .zoom-inner.dragging { transition: none; }
-    /* Map name, shown only when two maps are side by side */
-    .map-cap { display: none; }
-    .viewer-grid.dual .map-cap {
-      display: block;
-      width: 100%;
-      padding: 4px 10px;
+    .msg-box.err { background: rgba(127, 29, 29, 0.92); border-color: #b91c1c; color: #fecaca; }
+
+    /* ---- Controls laid over the bottom of the map ---- */
+    .hud {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      padding: 6px 12px calc(4px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(15, 23, 42, 0.9), rgba(15, 23, 42, 0.78));
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+      border-top: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .status-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .valid-badge { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+    #validJst { font-size: 1.5rem; font-weight: 800; color: #f0f9ff; letter-spacing: 0.01em; }
+    #validJst small { font-size: 0.8rem; font-weight: 700; color: #bae6fd; margin-right: 4px; }
+    .lead-pill { background: var(--badge-bg); color: #fff; padding: 2px 9px; border-radius: 999px; font-size: 0.86rem; font-weight: 700; }
+    .model-pill { color: #a7f3d0; font-size: 0.78rem; font-weight: 600; }
+    .model-pill.gsm-only { color: #cbd5e1; }
+    .legend-btn {
+      flex: 0 0 auto;
+      background: rgba(15, 23, 42, 0.9);
+      color: #e0f2fe;
+      border: 1px solid #64748b;
+      border-radius: 6px;
+      padding: 5px 10px;
       font-size: 0.82rem;
       font-weight: 700;
-      color: #e2e8f0;
-      background: #1e293b;
+      cursor: pointer;
     }
-    /* Legend (the map images carry no text) */
-    .legend-card {
-      width: 100%;
-      max-width: 1060px;
-      background: var(--panel);
+    .legend-btn[aria-expanded="true"] { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+
+    .slider-wrap { width: 100%; margin: 2px 0 2px; position: relative; padding-top: 16px; }
+    .now-mark { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 2; }
+    .now-mark .lbl { font-size: 0.68rem; font-weight: 700; line-height: 1; color: #0f172a; background: #fb923c; border-radius: 3px; padding: 1px 4px; pointer-events: auto; cursor: pointer; }
+    .now-mark .line { width: 3px; height: 16px; margin-top: 1px; background: #fb923c; border-radius: 2px; }
+    .ext-mark { position: absolute; top: 17px; height: 18px; border-left: 2px dashed #94a3b8; pointer-events: none; z-index: 1; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; height: 6px; margin: 4px 0; }
+    .day-ticks { position: relative; height: 1.3em; font-size: 0.72rem; color: #cbd5e1; user-select: none; }
+    .day-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; cursor: pointer; }
+    .day-ticks span.d { color: #f1f5f9; font-weight: 700; }
+    .day-ticks span:hover { color: var(--accent); }
+
+    .btn-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+    .transport-btns { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+    .transport-btns::-webkit-scrollbar { display: none; }
+    button.ctrl {
+      background: #334155;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    button.ctrl:hover { background: #475569; }
+    button.ctrl.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); min-width: 92px; }
+    button.ctrl.primary:hover { background: var(--accent-hover); }
+    select {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 0.82rem;
+    }
+    .src-line { margin-top: 3px; font-size: 0.68rem; color: #94a3b8; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .src-line a { color: inherit; }
+
+    /* Legend: a popover above the controls, opened from the button at the right */
+    .legend-pop {
+      position: absolute;
+      right: 8px;
+      bottom: calc(100% + 6px);
+      width: min(600px, calc(100vw - 16px));
+      max-height: min(70dvh, 520px);
+      overflow: auto;
+      background: rgba(30, 41, 59, 0.97);
       border: 1px solid var(--panel-border);
       border-radius: 10px;
-      padding: 8px 14px;
-      margin: 12px 0;
+      padding: 10px 14px;
       font-size: 0.82rem;
       color: #cbd5e1;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
     }
-    .legend-card summary { cursor: pointer; font-weight: 700; color: #e0f2fe; }
-    .legend-body { display: grid; gap: 10px; margin-top: 10px; }
+    .legend-pop h3 { margin: 0 0 8px; font-size: 0.9rem; color: #e0f2fe; }
+    .legend-body { display: grid; gap: 10px; }
     .lg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
     .lg-row > .lg-k { min-width: 5.5em; font-weight: 700; color: #e2e8f0; }
     .lg-bar { display: flex; flex: 1 1 260px; max-width: 520px; }
@@ -410,330 +292,139 @@
     .lg-bar > div:first-child .tk { transform: none; }
     .lg-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
     .lg-chip .c { display: inline-block; width: 22px; height: 12px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.6); }
-    .lg-line { display: inline-block; width: 26px; height: 0; border-top: 1.5px solid #e2e8f0; vertical-align: middle; }
-    .lg-line.bold { border-top-width: 3px; }
-    /* GSM maps draw dark lines on a light sea: show the samples the same way */
-    .lg-line.dark { border-top-color: #263238; background: #e5eff8; padding: 5px 3px; box-sizing: content-box; height: 0; border-radius: 3px; background-clip: padding-box; outline: 4px solid #e5eff8; margin: 0 4px; }
-    .lg-src { font-size: 0.74rem; color: #94a3b8; }
-    .zoom-inner.zoomed { cursor: grab; }
-    .zoom-inner.picking { cursor: crosshair; }
-    /* Crossfade: the previous frame is laid over the new one and faded out */
-    .map-card img.fade-layer {
-      position: absolute;
-      top: 0;
-      left: 0;
-      pointer-events: none;
-    }
-    .fade-toggle {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      cursor: pointer;
-    }
-    .hidden {
-      display: none !important;
-    }
+    .lg-iso { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .lg-iso svg { background: #5b7a99; border-radius: 3px; }
+    .lg-meta { font-size: 0.75rem; color: #94a3b8; line-height: 1.5; }
 
-    .commentary-card {
-      width: 100%;
-      max-width: 1060px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
-      padding: 14px 18px;
-      margin-top: 14px;
-      line-height: 1.65;
-    }
-    .viewer-grid.dual ~ .commentary-card {
-      max-width: 100%;
-    }
-    .commentary-header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
-      border-bottom: 1px solid var(--panel-border);
-      padding-bottom: 8px;
-    }
-    .commentary-header h2 {
-      margin: 0;
-      font-size: 1.0rem;
-      color: #e0f2fe;
-    }
-    .source-badge {
-      font-size: 0.75rem;
-      background: #0f172a;
-      color: var(--accent);
-      border: 1px solid var(--panel-border);
-      padding: 2px 9px;
-      border-radius: 999px;
-    }
-    .commentary-overview {
-      background: rgba(56, 189, 248, 0.08);
-      border-left: 3px solid var(--accent);
-      padding: 9px 12px;
-      border-radius: 0 6px 6px 0;
-      font-size: 0.92rem;
-      margin-bottom: 12px;
-    }
-    .commentary-sections {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 10px;
-    }
-    .commentary-sec {
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid #293548;
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-    .commentary-sec h3 {
-      margin: 0 0 5px;
-      font-size: 0.87rem;
-      color: #7dd3fc;
-    }
-    .commentary-sec p {
-      margin: 0;
-      font-size: 0.85rem;
-      color: #e2e8f0;
-    }
-    .commentary-caution {
-      margin-top: 10px;
-      font-size: 0.75rem;
-      color: var(--muted);
-    }
-    /* Keep the title, the view tabs and the transport buttons on one line each */
-    .short { display: none; }
-    .title-group { min-width: 0; max-width: 100%; }
-    .title-group h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mode-tabs, .transport-btns {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: none;
-      max-width: 100%;
-    }
-    .mode-tabs::-webkit-scrollbar, .transport-btns::-webkit-scrollbar { display: none; }
-    .tab-btn, button.ctrl { white-space: nowrap; flex: 0 0 auto; }
-    @media (max-width: 640px) {
-      .long { display: none; }
-      .short { display: inline; }
-      header { padding: 8px 10px; gap: 6px; }
-      .title-group h1 { font-size: 0.98rem; }
-      .meta-info { font-size: 0.72rem; }
-      .mode-tabs { gap: 4px; width: 100%; }
-      .tab-btn { padding: 5px 9px; font-size: 0.8rem; }
-      main { padding: 8px 6px 16px; }
-      .controls-card { padding: 8px 8px; }
-      .transport-btns { gap: 4px; width: 100%; }
-      button.ctrl { padding: 6px 7px; font-size: 0.8rem; }
-      button.ctrl.primary { min-width: 0; }
-      .valid-badge { font-size: 0.92rem; gap: 6px; }
-      .model-pill { display: none; }
-      .lead-pill { padding: 2px 7px; }
-      .viewer-grid.dual { grid-template-columns: 1fr; }
-    }
+    /* ---- Weather commentary (its own tab; home network only) ---- */
+    .notes { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px; }
+    .notes-inner { max-width: 1000px; margin: 0 auto; line-height: 1.65; }
+    .notes-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; }
+    .notes-header h2 { margin: 0; font-size: 1.05rem; color: #e0f2fe; }
+    .source-badge { font-size: 0.75rem; background: #0f172a; color: var(--accent); border: 1px solid var(--panel-border); padding: 2px 9px; border-radius: 999px; }
+    .notes-overview { background: rgba(56, 189, 248, 0.08); border-left: 3px solid var(--accent); padding: 9px 12px; border-radius: 0 6px 6px 0; font-size: 0.95rem; margin-bottom: 12px; }
+    .notes-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    .notes-sec { background: var(--panel); border: 1px solid #293548; border-radius: 8px; padding: 10px 12px; }
+    .notes-sec h3 { margin: 0 0 5px; font-size: 0.92rem; color: #7dd3fc; }
+    .notes-sec p { margin: 0; font-size: 0.88rem; color: #e2e8f0; white-space: pre-line; }
+    .notes-caution { margin-top: 10px; font-size: 0.75rem; color: var(--muted); }
 
-    .settings-card {
-      width: 100%;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
-      font-size: 0.85rem;
-    }
-    .settings-card summary {
-      cursor: pointer;
-      font-weight: 700;
-      color: #e0f2fe;
-    }
-    .settings-form {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 8px 12px;
-      margin: 10px 0 8px;
-    }
-    .settings-form label {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      color: var(--muted);
-      font-size: 0.8rem;
-    }
-    .settings-form input {
-      background: #0f172a;
-      color: var(--text);
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 6px 8px;
-      font-size: 0.85rem;
-    }
-    .settings-note {
-      color: var(--muted);
-      font-size: 0.78rem;
-      margin: 0 0 8px;
-      line-height: 1.55;
-    }
     /* "New data" dialog */
-    .update-dlg {
-      position: fixed;
-      inset: 0;
-      z-index: 50;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(2, 6, 23, 0.55);
-      padding: 16px;
-    }
-    .update-dlg .box {
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 12px;
-      padding: 16px 18px;
-      max-width: 420px;
-      width: 100%;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-      color: var(--text);
-    }
+    .update-dlg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.55); padding: 16px; }
+    .update-dlg .box { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; padding: 16px 18px; max-width: 420px; width: 100%; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); color: var(--text); }
     .update-dlg .box h2 { margin: 0 0 8px; font-size: 1.05rem; color: #e0f2fe; }
     .update-dlg .box p { margin: 0 0 14px; font-size: 0.9rem; line-height: 1.5; color: #cbd5e1; }
     .update-dlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
-    .msg-box {
-      width: 100%;
-      border-radius: 8px;
-      padding: 8px 12px;
-      margin-bottom: 12px;
-      font-size: 0.85rem;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid #0369a1;
-    }
-    .msg-box.err {
-      background: rgba(248, 113, 113, 0.12);
-      border-color: #b91c1c;
-      color: #fecaca;
-    }
-    footer {
-      text-align: center;
-      font-size: 0.75rem;
-      color: var(--muted);
-      padding: 10px;
+
+    @media (max-width: 640px) {
+      .long { display: none; }
+      .short { display: inline; }
+      header { padding: 5px 6px; }
+      header h1 { display: none; }
+      .mode-tabs { gap: 4px; width: 100%; }
+      .tab-btn { padding: 5px 8px; font-size: 0.8rem; flex: 1 0 auto; }
+      .hud { padding: 5px 8px calc(3px + env(safe-area-inset-bottom)); }
+      #validJst { font-size: 1.3rem; }
+      .model-pill { display: none; }
+      .lead-pill { padding: 2px 7px; font-size: 0.8rem; }
+      .transport-btns { gap: 3px; }
+      .btn-row { gap: 4px; }
+      button.ctrl { padding: 5px 6px; font-size: 0.8rem; }
+      select { padding: 4px 2px; }
+      button.ctrl.primary { min-width: 0; }
+      .cb .pill { font-size: 15.5px; }
+      .cb .pill > span { height: 23px; min-width: 20px; padding: 0 3px; }
+      .cb .pill .w svg { width: 16px; height: 16px; }
+      .cb .nm { font-size: 13px; }
+      .map-btn { padding: 4px 9px; font-size: 0.78rem; }
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="title-group">
-      <h1><span class="long">気象庁 メソモデル (MSM) / 全球モデル (GSM) 予報ビューア</span><span class="short">気象庁 MSM / GSM 予報ビューア</span></h1>
-      <div class="meta-info" id="metaInfo">データ読込中...</div>
-    </div>
-    <div class="mode-tabs">
+    <h1>気象庁 MSM / GSM 予報ビューア</h1>
+    <div class="mode-tabs" id="modeTabs">
       <button class="tab-btn active" data-mode="msm" id="msmTabBtn"><span class="long">日本詳細 (MSM)</span><span class="short">日本詳細</span></button>
-      <button class="tab-btn" data-mode="japan"><span class="long">日本近辺・フィリピン海</span><span class="short">日本近辺</span></button>
-      <button class="tab-btn" data-mode="global"><span class="long">全球（世界全体）</span><span class="short">全球</span></button>
-      <button class="tab-btn" data-mode="both"><span class="long">2画面並列 (GSM)</span><span class="short">2画面</span></button>
+      <button class="tab-btn" data-mode="japan"><span class="long">日本近辺 (GSM)</span><span class="short">日本近辺</span></button>
+      <button class="tab-btn" data-mode="global"><span class="long">全球 (GSM)</span><span class="short">全球</span></button>
+      <button class="tab-btn" data-mode="both"><span class="long">2画面 (GSM)</span><span class="short">2画面</span></button>
+      <button class="tab-btn hidden" data-mode="notes" id="notesTabBtn">天気概況</button>
     </div>
   </header>
 
-  <main>
+  <div class="stage" id="stage">
+    <div class="panes" id="panes">
+      <div class="pane" id="msmPane">
+        <div class="zoom-inner"><img alt="気象庁 MSM 日本詳細の予報図" /></div>
+        <div class="badge-layer" id="badgeLayer"></div>
+        <button class="map-btn" id="msmZoomBtn" title="現在地のまわりを拡大します">📍 現在地付近</button>
+        <button class="map-btn left" id="badgeBtn" title="都市の気温・湿度・風の表示を切り替えます">温湿度・風</button>
+      </div>
+      <div class="pane hidden" id="japanPane">
+        <div class="zoom-inner"><img alt="気象庁 GSM 日本近辺の予報図" /></div>
+        <div class="map-cap">日本近辺（GSM）</div>
+        <button class="map-btn" id="japanZoomBtn">🗾 全体</button>
+      </div>
+      <div class="pane hidden" id="globalPane">
+        <div class="zoom-inner"><img alt="気象庁 GSM 全球の予報図" /></div>
+        <div class="map-cap">全球（GSM）</div>
+        <button class="map-btn" id="globalZoomBtn">🗾 全体</button>
+      </div>
+    </div>
+
     <div class="msg-box hidden" id="msgBox"></div>
 
-    <div class="controls-card" id="playerControls">
+    <div class="hud" id="hud">
+      <div class="legend-pop hidden" id="legendPop" role="dialog" aria-label="凡例">
+        <h3>凡例</h3>
+        <div class="legend-body" id="legendBody"></div>
+      </div>
       <div class="status-row">
         <div class="valid-badge">
           <span id="validJst">--</span>
-          <span class="lead-pill"><span id="leadPill">+0h</span><span class="long" id="leadInit"></span></span>
-          <span class="model-pill" id="modelPill">MSM 5km</span>
+          <span class="lead-pill"><span id="leadPill">--</span><span class="long" id="leadInit"></span></span>
+          <span class="model-pill" id="modelPill"></span>
         </div>
-        <div class="preload-status" id="preloadStatus">画像キャッシュ準備中...</div>
+        <button class="legend-btn" id="legendBtn" aria-expanded="false" aria-controls="legendPop">凡例 ▴</button>
       </div>
-
       <div class="slider-wrap">
         <div class="now-mark hidden" id="nowMark"><span class="lbl" title="いまの時刻のコマへ">今</span><span class="line"></span></div>
         <div class="ext-mark hidden" id="extMark"></div>
-        <input type="range" id="frameSlider" min="0" max="26" value="0" step="1" />
+        <input type="range" id="frameSlider" min="0" max="26" value="0" step="1" aria-label="予報の時刻" />
         <div class="day-ticks" id="dayTicks"></div>
       </div>
-
       <div class="btn-row">
         <div class="transport-btns">
           <button class="ctrl primary" id="playBtn">▶ 再生</button>
-          <button class="ctrl" id="firstBtn" title="いまの時刻のコマへ">⏮ 現在</button>
-          <button class="ctrl" id="prevDayBtn" title="24時間戻る">-24h</button>
+          <button class="ctrl" id="firstBtn" title="いまの時刻のコマへ">現在</button>
+          <button class="ctrl" id="prevDayBtn" title="24時間戻る (Shift+←)">-24h</button>
           <button class="ctrl" id="prevBtn" title="前のコマ (←キー)">◀ -3h</button>
           <button class="ctrl" id="nextBtn" title="次のコマ (→キー)">+3h ▶</button>
-          <button class="ctrl" id="nextDayBtn" title="24時間進む">+24h</button>
+          <button class="ctrl" id="nextDayBtn" title="24時間進む (Shift+→)">+24h</button>
         </div>
-        <div class="speed-group">
-          <label class="fade-toggle" title="再生中、前のコマから次のコマへ少しずつ切り替えます">
-            <input type="checkbox" id="fadeToggle" /> なめらか再生
-          </label>
-          <label for="speedSelect">再生速度:</label>
-          <select id="speedSelect">
-            <option value="1000" selected>もっとゆっくり (0.25x)</option>
-            <option value="500">ゆっくり (0.5x)</option>
-            <option value="260">標準 (1.0x)</option>
-            <option value="140">速め (2.0x)</option>
-            <option value="80">高速 (3.5x)</option>
-          </select>
-        </div>
+        <select id="speedSelect" aria-label="再生速度" title="再生速度">
+          <option value="1000" selected>×0.25</option>
+          <option value="500">×0.5</option>
+          <option value="260">×1</option>
+          <option value="140">×2</option>
+          <option value="80">×3.5</option>
+        </select>
       </div>
+      <div class="src-line" id="srcLine">出典: 気象庁 MSM / GSM（<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, CC BY 4.0）を加工して作成</div>
     </div>
+  </div>
 
-    <div class="viewer-grid" id="pngViewer">
-      <div class="map-card" id="msmCard">
-        <div class="zoom-inner" id="msmZoom">
-          <img id="msmImg" alt="JMA MSM 日本詳細予報" />
-        </div>
-        <div class="badge-layer" id="badgeLayer"></div>
-        <button class="zoom-btn" id="zoomBtn" title="現在地のまわりを拡大します">📍 現在地付近</button>
-        <button class="zoom-btn badge-btn" id="badgeBtn" title="都市の気温・湿度・風の表示を切り替えます">温湿度・風</button>
+  <section class="notes hidden" id="notesView">
+    <div class="notes-inner">
+      <div class="notes-header">
+        <h2 id="notesTitle">天気概況</h2>
+        <span class="source-badge" id="notesBadge">--</span>
       </div>
-      <div class="map-card hidden" id="japanCard">
-        <div class="map-cap">日本近辺・フィリピン海（GSM）</div>
-        <img id="japanImg" alt="JMA GSM 日本近辺・フィリピン海予報" />
-      </div>
-      <div class="map-card hidden" id="globalCard">
-        <div class="map-cap">全球（GSM）</div>
-        <img id="globalImg" alt="JMA GSM 全球予報" />
-      </div>
+      <div class="notes-overview" id="notesOverview"></div>
+      <div class="notes-sections" id="notesSections"></div>
+      <div class="notes-caution" id="notesCaution"></div>
     </div>
-
-    <details class="legend-card" id="legendCard">
-      <summary>凡例・出典</summary>
-      <div class="legend-body" id="legendBody"></div>
-    </details>
-
-    <section class="commentary-card hidden" id="commentaryCard">
-      <div class="commentary-header">
-        <h2 id="commentaryTitle">📝 11日間の天気概況解説</h2>
-        <span class="source-badge" id="commentaryBadge">--</span>
-      </div>
-      <div class="commentary-overview" id="commentaryOverview"></div>
-      <div class="commentary-sections" id="commentarySections"></div>
-      <div class="commentary-caution" id="commentaryCaution"></div>
-    </section>
-
-    <details class="settings-card hidden" id="ghSettings">
-      <summary>GitHub 接続設定（外から見るとき）</summary>
-      <div class="settings-form">
-        <label>オーナー（GitHubユーザー名）<input id="ghOwner" placeholder="michan06" autocomplete="off" /></label>
-        <label>リポジトリ名<input id="ghRepo" placeholder="weather-forecast-jma" autocomplete="off" /></label>
-        <label>ブランチ<input id="ghBranch" placeholder="latest-forecast" autocomplete="off" /></label>
-        <label>トークン（読み取り専用）<input id="ghToken" type="password" autocomplete="off" /></label>
-      </div>
-      <p class="settings-note">
-        設定はこのブラウザの中だけに保存されます。トークンは GitHub の fine-grained トークンで、
-        対象リポジトリを weather-forecast-jma だけ、権限を「Contents: Read-only」だけにしたものを使ってください。
-      </p>
-      <button class="ctrl primary" id="ghSave">保存して読み込む</button>
-    </details>
-  </main>
-
-  <footer>
-    キーボード操作: [Space] 再生/停止 ・ [← / →] 1コマ移動 ・ [Shift + ← / →] 24時間移動 | 出典: 気象庁 MSM / GSM (via AWS Open Data)
-  </footer>
+  </section>
 
   <div class="update-dlg hidden" id="updateDlg" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
     <div class="box">
@@ -751,192 +442,117 @@
     let isPlaying = false;
     let timerId = null;
     let currentMode = "msm";
+    let lastMapMode = "msm";
+    let commentary = null;
 
     // ---- Data source -------------------------------------------------------
-    // "local":  manifest.json and images sit next to this page (home network / Raspberry Pi)
-    // "github": this page is served elsewhere (e.g. GitHub Pages); the files are read from the
-    //           private repository's latest-forecast branch through the GitHub API with a read-only token.
+    // "local":  manifest.json and the images sit next to this page (home network / Raspberry Pi)
+    // "public": this page is served elsewhere (GitHub Pages); the files are read from the public
+    //           data repository through raw.githubusercontent.com (no token needed).
+    const PUBLIC_BASE = "https://raw.githubusercontent.com/michan06/weather-forecast-jma-data/main/output/";
     let source = "local";
-    const GH_DEFAULTS = { owner: "michan06", repo: "weather-forecast-jma", branch: "latest-forecast", token: "" };
-    const ghStore = {
+    const base = () => (source === "local" ? "" : PUBLIC_BASE);
+    const store = {
       get(k) { try { return localStorage.getItem("jmafc." + k) || ""; } catch (_) { return ""; } },
       set(k, v) { try { localStorage.setItem("jmafc." + k, v); } catch (_) {} },
     };
-    function ghCfg() {
-      const c = {};
-      for (const k of Object.keys(GH_DEFAULTS)) c[k] = ghStore.get(k) || GH_DEFAULTS[k];
-      return c;
-    }
 
-    class NeedSettings extends Error {}
-    let dataUpdated = false;
-
-    async function ghRaw(path, opts = {}) {
-      const c = ghCfg();
-      if (!c.token) throw new NeedSettings("いちばん下の「GitHub 接続設定」にトークンを入れてください。");
-      const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${path}?ref=${encodeURIComponent(c.branch)}`;
-      const res = await fetch(url, {
-        // after a data update, revalidate so images with the same name are not taken from the old cache
-        cache: opts.noStore ? "no-store" : dataUpdated ? "no-cache" : "default",
-        headers: {
-          Authorization: `Bearer ${c.token}`,
-          Accept: "application/vnd.github.raw+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-      });
-      if (!res.ok) {
-        const why = { 401: "トークンが正しくないか、期限切れです", 403: "アクセス権がありません（トークンの権限を確認）", 404: "リポジトリ・ブランチ・ファイルが見つかりません" }[res.status] || "";
-        const err = new Error(`GitHub ${res.status} ${why}`);
-        if (res.status === 401 || res.status === 403 || res.status === 404) err.needSettings = true;
-        throw err;
-      }
-      return res;
-    }
-
+    const msgBox = document.getElementById("msgBox");
     function showMsg(text, isErr) {
-      const box = document.getElementById("msgBox");
-      box.textContent = text || "";
-      box.classList.toggle("hidden", !text);
-      box.classList.toggle("err", !!isErr);
+      msgBox.textContent = text || "";
+      msgBox.classList.toggle("hidden", !text);
+      msgBox.classList.toggle("err", !!isErr);
     }
 
-    // Image URL for a path relative to output/ (cached; github mode keeps the bytes as blob: URLs)
+    // Image URL for a path relative to output/ (resolved once the image has loaded).
+    // raw.githubusercontent.com sends images as application/octet-stream with "nosniff", so outside
+    // the bytes are fetched and shown as a blob: URL with the real image type.
     const urlCache = new Map();
+    const IMG_TYPES = { webp: "image/webp", png: "image/png" };
     function assetUrl(rel, version) {
       if (urlCache.has(rel)) return urlCache.get(rel);
-      let p;
-      if (source === "github") {
-        // The API labels every file as application/vnd.github.raw+json, so give the blob the real image type
-        const ext = rel.split(".").pop().toLowerCase();
-        const type = { webp: "image/webp", png: "image/png", gif: "image/gif" }[ext] || "application/octet-stream";
-        p = ghRaw("output/" + rel)
-          .then((r) => r.arrayBuffer())
-          .then((buf) => URL.createObjectURL(new Blob([buf], { type })));
-      } else {
-        const u = rel + "?v=" + encodeURIComponent(version || "");
-        p = new Promise((resolve, reject) => {
-          const im = new Image();
-          im.onload = () => resolve(u);
-          im.onerror = () => reject(new Error("画像の読込に失敗: " + rel));
-          im.src = u;
-        });
-      }
+      const u = base() + rel + "?v=" + encodeURIComponent(version || "");
+      const p = source !== "local"
+        ? fetch(u).then((r) => {
+            if (!r.ok) throw new Error(`画像の読込に失敗 (${r.status}): ${rel}`);
+            return r.arrayBuffer();
+          }).then((buf) => URL.createObjectURL(new Blob([buf], { type: IMG_TYPES[rel.split(".").pop()] || "image/webp" })))
+        : new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(u);
+        im.onerror = () => reject(new Error("画像の読込に失敗: " + rel));
+        im.src = u;
+      });
       p.catch(() => urlCache.delete(rel));
       urlCache.set(rel, p);
       return p;
     }
 
-    // kind -> manifest key / version string
     const FRAME_KEY = { msm: "msm_png", japan: "japan_png", global: "global_png" };
+    function hasMsmData() {
+      return !!(manifest && manifest.msm && manifest.msm.frames && manifest.msm.frames.length);
+    }
     function framesOf(kind) {
       if (!manifest) return [];
       return kind === "msm" ? (hasMsmData() ? manifest.msm.frames : []) : (manifest.frames || []);
     }
-    function versionOf(kind) {
-      if (!manifest) return "";
-      return kind === "msm" && manifest.msm ? (manifest.msm.reference_utc || "") : (manifest.reference_utc || "");
-    }
+    // changes with every rendering, so re-rendered images with the same name are not taken from a cache
+    const versionOf = () => (manifest ? manifest.generated_jst || manifest.reference_utc || "" : "");
     function frameUrl(kind, idx) {
       const f = framesOf(kind)[idx];
-      return f ? assetUrl(f[FRAME_KEY[kind]], versionOf(kind)) : Promise.reject(new Error("no frame"));
+      return f ? assetUrl(f[FRAME_KEY[kind]], versionOf()) : Promise.reject(new Error("no frame"));
     }
     function kindsForMode(mode) {
       return { msm: ["msm"], japan: ["japan"], global: ["global"], both: ["japan", "global"] }[mode] || [];
     }
-
-    const metaInfo = document.getElementById("metaInfo");
-    const validJst = document.getElementById("validJst");
-    const leadPill = document.getElementById("leadPill");
-    const leadInit = document.getElementById("leadInit");
-    const nowMark = document.getElementById("nowMark");
-    const modelPill = document.getElementById("modelPill");
-    const preloadStatus = document.getElementById("preloadStatus");
-    const slider = document.getElementById("frameSlider");
-    const dayTicks = document.getElementById("dayTicks");
-    const playBtn = document.getElementById("playBtn");
-    const prevBtn = document.getElementById("prevBtn");
-    const nextBtn = document.getElementById("nextBtn");
-    const speedSelect = document.getElementById("speedSelect");
-
-    const playerControls = document.getElementById("playerControls");
-    const pngViewer = document.getElementById("pngViewer");
-    const msmCard = document.getElementById("msmCard");
-    const japanCard = document.getElementById("japanCard");
-    const globalCard = document.getElementById("globalCard");
-    const msmImg = document.getElementById("msmImg");
-    const japanImg = document.getElementById("japanImg");
-    const globalImg = document.getElementById("globalImg");
-
-    function hasMsmData() {
-      return !!(manifest && manifest.msm && manifest.msm.frames && manifest.msm.frames.length);
-    }
-
     function getActiveFrames() {
       if (!manifest) return [];
-      if (currentMode === "msm" && hasMsmData()) {
-        return manifest.msm.frames;
-      }
-      return manifest.frames || [];
+      return currentMode === "msm" && hasMsmData() ? manifest.msm.frames : manifest.frames || [];
     }
-
     function getActiveStepHours() {
-      if (currentMode === "msm" && hasMsmData()) {
-        return manifest.msm.step_hours || 3;
-      }
+      if (currentMode === "msm" && hasMsmData()) return manifest.msm.step_hours || 1;
       return (manifest && manifest.step_hours) || 6;
     }
 
+    const $ = (id) => document.getElementById(id);
+    const validJst = $("validJst"), leadPill = $("leadPill"), leadInit = $("leadInit"), nowMark = $("nowMark");
+    const modelPill = $("modelPill"), slider = $("frameSlider"), dayTicks = $("dayTicks");
+    const playBtn = $("playBtn"), prevBtn = $("prevBtn"), nextBtn = $("nextBtn"), speedSelect = $("speedSelect");
+    const stage = $("stage"), panesEl = $("panes"), hud = $("hud"), notesView = $("notesView");
+
+    async function fetchManifestFrom(src) {
+      const url = (src === "local" ? "" : PUBLIC_BASE) + "manifest.json?t=" + Date.now();
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) throw new Error("manifest " + r.status);
+      return r.json();
+    }
     async function loadManifest() {
-      // 1) Same place as this page (home network)
       try {
-        const res = await fetch("manifest.json?t=" + Date.now(), { cache: "no-store" });
-        if (res.ok) {
-          source = "local";
-          return await res.json();
-        }
+        const m = await fetchManifestFrom("local");
+        source = "local";
+        return m;
       } catch (_) {}
-      // 2) Private GitHub repository (outside)
-      source = "github";
-      document.getElementById("ghSettings").classList.remove("hidden");
-      const res = await ghRaw("output/manifest.json", { noStore: true });
-      return await res.json();
+      source = "public";
+      return fetchManifestFrom("public");
     }
 
     async function init() {
-      const c = ghCfg();
-      document.getElementById("ghOwner").value = c.owner;
-      document.getElementById("ghRepo").value = c.repo;
-      document.getElementById("ghBranch").value = c.branch;
-      document.getElementById("ghToken").value = c.token;
-
       try {
         manifest = await loadManifest();
       } catch (err) {
-        metaInfo.textContent = "予報データを読み込めませんでした。";
-        if (source === "github") {
-          const st = document.getElementById("ghSettings");
-          st.open = true;
-          setTimeout(() => st.scrollIntoView({ behavior: "smooth", block: "start" }), 300);
-          showMsg(err instanceof NeedSettings ? err.message : "読み込みに失敗しました: " + err.message, !(err instanceof NeedSettings));
-        } else {
-          showMsg("manifest.json の読込に失敗しました。ローカルHTTPサーバー経由で開いてください。", true);
-        }
+        showMsg("予報データを読み込めませんでした（" + err.message + "）。しばらくしてから開き直してください。", true);
         return;
       }
-      showMsg("");
-
       if (!hasMsmData()) {
-        document.getElementById("msmTabBtn").classList.add("hidden");
+        $("msmTabBtn").classList.add("hidden");
         currentMode = "japan";
       }
-
       setMode(currentMode, false);
-      zoomBtn.classList.toggle("hidden", !mapBox());
       if (mapBox()) locate(true); // start zoomed around the current location
-      renderCommentary(manifest.commentary);
+      loadCommentary();
     }
 
-    // The frame whose valid time is closest to now (the first / last frame when now is outside the forecast)
+    // The frame whose valid time is closest to now
     function nowIndex(frames) {
       if (!frames.length) return 0;
       const now = Date.now();
@@ -948,29 +564,36 @@
       return best;
     }
 
+    function metaText() {
+      if (!manifest) return "";
+      const lines = [];
+      if (hasMsmData()) {
+        const m = manifest.msm;
+        lines.push(`日本詳細 (MSM 5km): ${m.reference_jst} 初期、${m.max_lead_hours}時間先まで ${m.step_hours}時間ごと` +
+          (m.ext_reference_jst ? `（スライダーの点線より先は ${m.ext_reference_jst} 初期の回）` : ""));
+      }
+      lines.push(`日本近辺・全球 (GSM 0.5°): ${manifest.reference_jst} 初期、${manifest.max_lead_hours}時間先まで 6時間ごと`);
+      lines.push(`データ更新: ${manifest.generated_jst}`);
+      return lines.join("<br>");
+    }
+
     function updateHeaderAndTimelineUI() {
       const frames = getActiveFrames();
       const stepH = getActiveStepHours();
       slider.max = Math.max(0, frames.length - 1);
       prevBtn.textContent = `◀ -${stepH}h`;
       nextBtn.textContent = `+${stepH}h ▶`;
-
       if (currentMode === "msm" && hasMsmData()) {
-        const m = manifest.msm;
-        const extTxt = m.ext_reference_jst ? ` | 点線より先は ${m.ext_reference_jst} 初期の回` : "";
-        metaInfo.textContent = `MSM初期時刻: ${m.reference_jst} (${m.reference_utc}) | ${m.max_lead_hours}時間先まで (${stepH}時間刻み)${extTxt} | 更新: ${manifest.generated_jst}`;
-        modelPill.textContent = `MSM 5km (${stepH}h刻み)`;
+        modelPill.textContent = `MSM 5km・${stepH}時間ごと`;
         modelPill.classList.remove("gsm-only");
-      } else if (manifest) {
-        metaInfo.textContent = `GSM初期時刻: ${manifest.reference_jst} (${manifest.reference_utc}) | ${manifest.max_lead_hours}時間先まで (6時間刻み) | 更新: ${manifest.generated_jst}`;
-        modelPill.textContent = "GSM 0.5° (6h刻み)";
+      } else {
+        modelPill.textContent = "GSM 0.5°・6時間ごと";
         modelPill.classList.add("gsm-only");
       }
       buildDayTicks(frames);
       updateNowMark();
     }
 
-    // Put the "今" mark where now falls on the slider (hidden when now is outside the forecast)
     function updateNowMark() {
       const frames = getActiveFrames();
       if (frames.length < 2) { nowMark.classList.add("hidden"); return; }
@@ -979,14 +602,12 @@
       const stepMs = getActiveStepHours() * 3600000;
       if (!(now >= t0 - stepMs / 2 && now <= t1 + stepMs / 2)) { nowMark.classList.add("hidden"); return; }
       const frac = Math.min(1, Math.max(0, nowIndex(frames) / (frames.length - 1)));
-      // the thumb centre runs from half a thumb width to (width - half a thumb width)
       nowMark.style.left = `calc(8px + (100% - 16px) * ${frac.toFixed(4)})`;
       nowMark.classList.remove("hidden");
     }
     setInterval(() => { if (manifest) updateNowMark(); }, 5 * 60 * 1000);
     nowMark.querySelector(".lbl").addEventListener("click", () => { stopPlay(); setFrame(nowIndex(getActiveFrames())); });
 
-    // JST parts of an ISO time
     function jstParts(iso) {
       const d = new Date(Date.parse(iso) + 9 * 3600000);
       return { M: d.getUTCMonth() + 1, D: d.getUTCDate(), h: d.getUTCHours(), wd: "日月火水木金土"[d.getUTCDay()], key: d.toISOString().slice(0, 10) };
@@ -998,7 +619,7 @@
     function buildDayTicks(frames) {
       dayTicks.innerHTML = "";
       const n = frames.length;
-      const extMark = document.getElementById("extMark");
+      const extMark = $("extMark");
       const extIdx = frames.findIndex((f) => f.ext);
       if (extIdx > 0) {
         extMark.style.left = `calc(8px + (100% - 16px) * ${((extIdx - 0.5) / (n - 1)).toFixed(5)})`;
@@ -1014,7 +635,6 @@
       frames.forEach((f, i) => {
         const p = jstParts(f.valid_iso);
         if (p.key !== prevKey && !(prevKey === null && p.h > 12)) {
-          // (a first frame late in the day gets no date: the next day's label would sit right next to it)
           const full = !cands.some((c) => c.pri === 0) || p.D === 1;
           const md = full ? `${p.M}/${p.D}` : `${p.D}`;
           cands.push({ i, pri: 0, txt: `${md}(${p.wd})`, alt: full ? `${p.M}/${p.D}` : `${p.D}日` });
@@ -1043,7 +663,6 @@
           if (useAlt && c.alt) sp.textContent = c.alt;
           sp.style.transform = "translateX(-50%)";
           let r = sp.getBoundingClientRect();
-          // keep the first / last labels inside the card
           let shift = 0;
           if (r.left < box.left - 4) shift = box.left - 4 - r.left;
           if (r.right > box.right + 4) shift = box.right + 4 - r.right;
@@ -1062,11 +681,6 @@
       };
       if (layout(false)) layout(true);
     }
-    let tickTimer = null;
-    window.addEventListener("resize", () => {
-      clearTimeout(tickTimer);
-      tickTimer = setTimeout(() => { if (manifest) buildDayTicks(getActiveFrames()); }, 150);
-    });
 
     // Preload the frames of the current view (starting at the shown frame), a few at a time.
     // At home every view is preloaded; outside only the views that are opened, to save mobile data.
@@ -1081,31 +695,260 @@
         const n = framesOf(k).length;
         for (let i = 0; i < n; i++) jobs.push([k, (currentIdx + i) % n]);
       }
-      const total = jobs.length;
-      let done = 0;
-      const update = () => {
-        if (gen !== preloadGen) return;
-        preloadStatus.textContent = done >= total ? "画像読込完了 (快適再生)" : `画像読込中: ${Math.round((done / Math.max(1, total)) * 100)}%`;
-      };
-      update();
       const worker = async () => {
         while (jobs.length && gen === preloadGen) {
           const [k, i] = jobs.shift();
           try { await frameUrl(k, i); } catch (_) {}
-          done++;
-          update();
         }
       };
       for (let w = 0; w < 6; w++) worker();
     }
 
-    // Crossfade while playing: lay the previous frame over the new one and fade it out
-    const fadeToggle = document.getElementById("fadeToggle");
+    // ---- Map panes: the image is clipped to the pane; zoom / pan per pane -----------------
+    // Each pane shows its image at scale s (screen px per image px) moved by (tx, ty).
+    // The default fills the pane ("cover"); pinching out goes down to the whole map ("fit").
+    // The controls cover the bottom of the stage, so the part above them counts as the visible area.
+    const DEFAULT_CENTRE = { msm: [0.6, 0.42], japan: [0.53, 0.4], global: [0.464, 0.3] };
+    const MAX_ZOOM = 4; // times the "cover" scale
+    function makePane(kind, id, btnId) {
+      const el = $(id);
+      const inner = el.querySelector(".zoom-inner");
+      const p = { kind, el, inner, img: inner.querySelector("img"), btn: $(btnId),
+        iw: 0, ih: 0, s: 1, tx: 0, ty: 0, rz: 1, cx: DEFAULT_CENTRE[kind][0], cy: DEFAULT_CENTRE[kind][1], ready: false, todo: null };
+      p.img.addEventListener("load", () => {
+        if (p.iw) return;
+        p.iw = p.img.naturalWidth;
+        p.ih = p.img.naturalHeight;
+        inner.style.width = p.iw + "px";
+        inner.style.height = p.ih + "px";
+        p.ready = true;
+        relayout(p);
+        inner.classList.add("ready");
+        if (p.todo) { const f = p.todo; p.todo = null; f(); }
+      });
+      return p;
+    }
+    const panes = {
+      msm: makePane("msm", "msmPane", "msmZoomBtn"),
+      japan: makePane("japan", "japanPane", "japanZoomBtn"),
+      global: makePane("global", "globalPane", "globalZoomBtn"),
+    };
+    const whenReady = (p, fn) => (p.ready ? fn() : (p.todo = fn));
+    function geom(p) {
+      const W = p.el.clientWidth, H = p.el.clientHeight;
+      const pr = p.el.getBoundingClientRect(), hr = hud.getBoundingClientRect();
+      const cover = hud.offsetParent ? Math.max(0, Math.min(H, pr.bottom - hr.top)) : 0;
+      const VH = Math.max(40, H - cover);
+      const sCover = Math.max(W / p.iw, H / p.ih);
+      const sFit = Math.min(W / p.iw, VH / p.ih);
+      return { W, H, VH, sCover, sFit, sMax: sCover * MAX_ZOOM };
+    }
+    function clampView(p, g) {
+      p.s = Math.min(g.sMax, Math.max(g.sFit, p.s));
+      const w = p.iw * p.s, h = p.ih * p.s;
+      p.tx = w <= g.W ? (g.W - w) / 2 : Math.min(0, Math.max(g.W - w, p.tx));
+      p.ty = h <= g.VH ? (g.VH - h) / 2 : Math.min(0, Math.max(g.VH - h, p.ty));
+    }
+    function applyView(p, animate) {
+      if (!p.ready) return;
+      const g = geom(p);
+      clampView(p, g);
+      // remembered for resizing: zoom relative to "cover" and the image point at the centre
+      p.rz = p.s / g.sCover;
+      p.cx = (g.W / 2 - p.tx) / (p.iw * p.s);
+      p.cy = (g.VH / 2 - p.ty) / (p.ih * p.s);
+      p.inner.classList.toggle("dragging", !animate);
+      p.inner.style.transform = `translate(${p.tx.toFixed(1)}px, ${p.ty.toFixed(1)}px) scale(${p.s.toFixed(5)})`;
+      p.el.classList.toggle("can-pan", p.iw * p.s > g.W + 1 || p.ih * p.s > g.VH + 1);
+      p.atFit = p.s <= g.sFit * 1.03;
+      updateZoomBtn(p);
+      if (p.kind === "msm") scheduleBadges();
+    }
+    function centreOn(p, fx, fy, s, animate) {
+      const g = geom(p);
+      p.s = s;
+      p.tx = g.W / 2 - fx * p.iw * s;
+      p.ty = g.VH / 2 - fy * p.ih * s;
+      applyView(p, animate);
+    }
+    function relayout(p) {
+      if (!p.ready || p.el.offsetParent === null) return;
+      const g = geom(p);
+      centreOn(p, p.cx, p.cy, p.rz * g.sCover, false);
+    }
+    function relayoutAll() { Object.values(panes).forEach(relayout); }
+    function fitView(p) { const g = geom(p); centreOn(p, 0.5, 0.5, g.sFit, true); }
+    function coverView(p) { const g = geom(p); const [fx, fy] = DEFAULT_CENTRE[p.kind]; centreOn(p, fx, fy, g.sCover, true); }
+    function zoomAt(p, clientX, clientY, newS, animate) {
+      const r = p.el.getBoundingClientRect();
+      const mx = clientX - r.left, my = clientY - r.top;
+      const ix = (mx - p.tx) / p.s, iy = (my - p.ty) / p.s; // image point under the finger
+      const g = geom(p);
+      p.s = Math.min(g.sMax, Math.max(g.sFit, newS));
+      p.tx = mx - ix * p.s;
+      p.ty = my - iy * p.s;
+      applyView(p, animate);
+    }
+    function updateZoomBtn(p) {
+      if (p.kind === "msm") {
+        if (!picking) p.btn.textContent = p.atFit ? "📍 現在地付近" : "🗾 全体";
+      } else {
+        p.btn.textContent = p.atFit ? "🔍 拡大" : "🗾 全体";
+      }
+    }
+    for (const k of ["japan", "global"]) {
+      const p = panes[k];
+      p.btn.addEventListener("click", () => (p.atFit ? coverView(p) : fitView(p)));
+    }
+
+    // --- gestures (all panes): pinch / wheel zoom, drag to pan, double-click to zoom
+    let userMoved = false; // the user zoomed or dragged: a late location answer no longer moves the map
+    for (const p of Object.values(panes)) {
+      let gesture = null;
+      const mid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+      const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const startPan = (x, y) => ({ kind: "pan", x, y, tx: p.tx, ty: p.ty });
+      p.el.addEventListener("touchstart", (e) => {
+        if (picking || !p.ready || e.target.closest(".map-btn")) return;
+        if (e.touches.length === 2) {
+          const [mx, my] = mid(e.touches);
+          const r = p.el.getBoundingClientRect();
+          gesture = { kind: "pinch", d0: dist(e.touches), s0: p.s, ix: (mx - r.left - p.tx) / p.s, iy: (my - r.top - p.ty) / p.s };
+        } else if (e.touches.length === 1) {
+          gesture = startPan(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      p.el.addEventListener("touchmove", (e) => {
+        if (!gesture) return;
+        e.preventDefault();
+        const r = p.el.getBoundingClientRect();
+        if (gesture.kind === "pinch" && e.touches.length >= 2) {
+          userMoved = true;
+          const [mx, my] = mid(e.touches);
+          const g = geom(p);
+          p.s = Math.min(g.sMax, Math.max(g.sFit, gesture.s0 * (dist(e.touches) / gesture.d0)));
+          p.tx = mx - r.left - gesture.ix * p.s;
+          p.ty = my - r.top - gesture.iy * p.s;
+          applyView(p, false);
+        } else if (gesture.kind === "pan" && e.touches.length === 1) {
+          const dx = e.touches[0].clientX - gesture.x, dy = e.touches[0].clientY - gesture.y;
+          if (Math.abs(dx) + Math.abs(dy) > 3) userMoved = true;
+          p.tx = gesture.tx + dx;
+          p.ty = gesture.ty + dy;
+          applyView(p, false);
+        }
+      }, { passive: false });
+      p.el.addEventListener("touchend", (e) => {
+        if (e.touches.length === 1) gesture = startPan(e.touches[0].clientX, e.touches[0].clientY);
+        else if (e.touches.length === 0) gesture = null;
+      });
+      p.el.addEventListener("wheel", (e) => {
+        if (!p.ready) return;
+        e.preventDefault();
+        userMoved = true;
+        zoomAt(p, e.clientX, e.clientY, p.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), false);
+      }, { passive: false });
+      let drag = null;
+      p.el.addEventListener("mousedown", (e) => {
+        if (picking || !p.ready || e.button !== 0 || e.target.closest(".map-btn")) return;
+        e.preventDefault();
+        drag = { x: e.clientX, y: e.clientY, tx: p.tx, ty: p.ty };
+      });
+      window.addEventListener("mousemove", (e) => {
+        if (!drag) return;
+        userMoved = true;
+        p.tx = drag.tx + (e.clientX - drag.x);
+        p.ty = drag.ty + (e.clientY - drag.y);
+        applyView(p, false);
+      });
+      window.addEventListener("mouseup", () => { drag = null; });
+      p.el.addEventListener("dblclick", (e) => {
+        if (picking || !p.ready || e.target.closest(".map-btn")) return;
+        userMoved = true;
+        const g = geom(p);
+        zoomAt(p, e.clientX, e.clientY, p.s * 2 > g.sMax * 1.01 ? g.sFit : p.s * 2, true);
+      });
+    }
+
+    // ---- Japan Detail: zoom to the user's location ---------------------------------------
+    const msmP = panes.msm;
+    let picking = false;
+    function savedLoc() {
+      try { return JSON.parse(store.get("loc") || "null"); } catch (_) { return null; }
+    }
+    function mapBox() { return manifest && manifest.msm && manifest.msm.map_box; }
+    function lonLatToFrac(loc) {
+      const box = mapBox();
+      if (!box) return null;
+      const [lo0, lo1, la0, la1] = box.extent;
+      if (loc.lon < lo0 || loc.lon > lo1 || loc.lat < la0 || loc.lat > la1) return null;
+      return [box.x0 + ((loc.lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0), box.y0 + ((la1 - loc.lat) / (la1 - la0)) * (box.y1 - box.y0)];
+    }
+    function zoomToLoc(loc, animate) {
+      const f = lonLatToFrac(loc);
+      if (!f) { showMsg("現在地が日本詳細の地図の範囲外のため、拡大できません。", false); return; }
+      whenReady(msmP, () => {
+        const g = geom(msmP);
+        centreOn(msmP, f[0], f[1], Math.max(g.sCover * 1.15, g.sFit * 2.2), animate);
+      });
+    }
+    function startPicking(reason) {
+      picking = true;
+      msmP.el.classList.add("picking");
+      msmP.btn.textContent = "📍 地図を押してください";
+      showMsg(reason + "地図の見たい場所を押すと、そこを中心に拡大します（次からはその場所を使います）。", false);
+    }
+    function locate(auto) {
+      const fallback = (reason) => {
+        if (savedLoc()) zoomToLoc(savedLoc(), !auto);
+        else if (!auto) startPicking(reason);
+      };
+      if (!navigator.geolocation || !window.isSecureContext) {
+        fallback("この画面では現在地を取得できません（https のページでのみ使えます）。");
+        return;
+      }
+      if (!auto) msmP.btn.textContent = "⌛ 取得中…";
+      if (auto && savedLoc()) zoomToLoc(savedLoc(), false); // show the last place at once, then refine
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = { lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3) };
+          store.set("loc", JSON.stringify(loc));
+          if (!auto || !userMoved) zoomToLoc(loc, true);
+        },
+        (err) => { applyView(msmP, true); if (!auto || !savedLoc()) fallback(`現在地を取得できませんでした（${err.message}）。`); },
+        { timeout: 10000, maximumAge: 10 * 60 * 1000 }
+      );
+    }
+    msmP.btn.addEventListener("click", () => {
+      if (picking) { picking = false; msmP.el.classList.remove("picking"); showMsg(""); applyView(msmP, true); return; }
+      if (!msmP.atFit) { fitView(msmP); return; }
+      showMsg("");
+      locate(false);
+    });
+    msmP.el.addEventListener("click", (e) => {
+      const box = mapBox();
+      if (!picking || !box || e.target.closest(".map-btn")) return;
+      const r = msmP.el.getBoundingClientRect();
+      const fx = (e.clientX - r.left - msmP.tx) / (msmP.iw * msmP.s), fy = (e.clientY - r.top - msmP.ty) / (msmP.ih * msmP.s);
+      const [lo0, lo1, la0, la1] = box.extent;
+      const lon = lo0 + ((fx - box.x0) / (box.x1 - box.x0)) * (lo1 - lo0);
+      const lat = la1 - ((fy - box.y0) / (box.y1 - box.y0)) * (la1 - la0);
+      if (lon < lo0 || lon > lo1 || lat < la0 || lat > la1) return;
+      picking = false;
+      msmP.el.classList.remove("picking");
+      showMsg("");
+      const loc = { lat: +lat.toFixed(3), lon: +lon.toFixed(3) };
+      store.set("loc", JSON.stringify(loc));
+      zoomToLoc(loc, true);
+    });
+
+    // ---- Showing frames -----------------------------------------------------------------
+    // Crossfade: the previous frame is laid over the new one and faded out
     function swapImage(imgEl, url) {
-      const card = imgEl.parentElement;
-      let top = card.querySelector("img.fade-layer");
+      const inner = imgEl.parentElement;
+      let top = inner.querySelector("img.fade-layer");
       const old = imgEl.getAttribute("src");
-      if (!fadeToggle.checked || !isPlaying || !old || old === url) {
+      if (!isPlaying || !old || old === url) {
         if (top) top.style.opacity = "0";
         imgEl.src = url;
         return;
@@ -1114,7 +957,7 @@
         top = document.createElement("img");
         top.className = "fade-layer";
         top.alt = "";
-        card.appendChild(top);
+        inner.appendChild(top);
       }
       const dur = Math.round((parseInt(speedSelect.value, 10) || 500) * 0.85);
       top.style.transition = "none";
@@ -1122,56 +965,41 @@
       top.style.opacity = "1";
       imgEl.src = url;
       const start = () => {
-        top.getBoundingClientRect(); // apply opacity 1 before starting the transition
+        top.getBoundingClientRect();
         top.style.transition = `opacity ${dur}ms linear`;
         top.style.opacity = "0";
       };
       (imgEl.decode ? imgEl.decode().catch(() => {}) : Promise.resolve()).then(start);
     }
-
-    // Load a frame's images for the current view and decode them, so switching is instant.
-    // Resolves to [[imgEl, url | null, error | null], ...].
     function decodeUrl(u) {
       const im = new Image();
       im.src = u;
       return im.decode ? im.decode().catch(() => {}) : Promise.resolve();
     }
-    function targetsForMode() {
-      if (currentMode === "msm" && hasMsmData()) return [[msmImg, "msm"]];
-      const t = [];
-      if (currentMode === "japan" || currentMode === "both") t.push([japanImg, "japan"]);
-      if (currentMode === "global" || currentMode === "both") t.push([globalImg, "global"]);
-      return t;
-    }
     function loadFrame(idx) {
       return Promise.all(
-        targetsForMode().map(([imgEl, kind]) =>
+        kindsForMode(currentMode).map((kind) =>
           frameUrl(kind, idx)
-            .then((u) => decodeUrl(u).then(() => [imgEl, u, null]))
-            .catch((err) => [imgEl, null, err])
+            .then((u) => decodeUrl(u).then(() => [panes[kind].img, u, null]))
+            .catch((err) => [panes[kind].img, null, err])
         )
       );
     }
 
-    // Show a frame: the slider moves at once, but the time labels and the maps change together,
-    // only after the images are ready. Late answers for frames no longer wanted are dropped.
-    // Resolves to true when this frame was shown.
+    // The slider moves at once; the time labels and the maps change together once the images are ready.
     let frameSeq = 0;
     function setFrame(idx) {
       const frames = getActiveFrames();
       if (!frames.length) return Promise.resolve(false);
-      const len = frames.length;
-      currentIdx = Math.max(0, Math.min(len - 1, idx));
+      currentIdx = Math.max(0, Math.min(frames.length - 1, idx));
       const target = currentIdx;
       const seq = ++frameSeq;
       slider.value = target;
       return loadFrame(target).then((results) => {
         if (seq !== frameSeq) return false;
         const f = frames[target];
-        // "2026/12/11(金) 12:00 JST" -> "12/11(金) 12:00"
         const shortJst = String(f.valid_jst || "").replace(/^\d{4}\//, "").replace(/\s*JST\s*$/, "");
-        validJst.textContent = `予想 ${shortJst}`;
-        // Hours from now (the frame nearest to now is "現在"); the hours from the initial time follow in small type
+        validJst.innerHTML = `<small>予想</small>${shortJst}`;
         const rel = Math.round((Date.parse(f.valid_iso || "") - Date.now()) / 3600000);
         leadPill.textContent = target === nowIndex(frames) ? "現在" : `今から${rel > 0 ? "+" : ""}${rel}h`;
         leadInit.textContent = f.ext ? ` (前の回 ${String(f.run_reference_jst || "").replace(/^\d{4}\//, "").replace(/\s*JST\s*$/, "")} 初期)` : ` (初期+${f.lead_hours}h)`;
@@ -1189,28 +1017,21 @@
       if (!targetIso || !targetFrames.length) return 0;
       const tMs = Date.parse(targetIso);
       if (isNaN(tMs)) return 0;
-      let bestIdx = 0;
-      let bestDiff = Infinity;
+      let bestIdx = 0, bestDiff = Infinity;
       targetFrames.forEach((f, i) => {
-        const ms = Date.parse(f.valid_iso || "");
-        if (!isNaN(ms)) {
-          const d = Math.abs(ms - tMs);
-          if (d < bestDiff) {
-            bestDiff = d;
-            bestIdx = i;
-          }
-        }
+        const d = Math.abs(Date.parse(f.valid_iso || "") - tMs);
+        if (d < bestDiff) { bestDiff = d; bestIdx = i; }
       });
-      // If target timestamp is more than 6 hours outside the target model's range, reset to 0
       return bestDiff <= 6 * 3600 * 1000 ? bestIdx : 0;
     }
 
+    let playGen = 0;
     function startPlay() {
       const frames = getActiveFrames();
       if (isPlaying || !frames.length) return;
       const restart = currentIdx >= frames.length - 1;
       isPlaying = true;
-      playBtn.textContent = "⏸ 一時停止";
+      playBtn.textContent = "⏸ 停止";
       if (restart) {
         const gen = playGen;
         setFrame(nowIndex(frames)).then(() => { if (isPlaying && gen === playGen) scheduleNextTick(); });
@@ -1218,16 +1039,10 @@
         scheduleNextTick();
       }
     }
-
-    // Next frame after max(delay, time to load it): the next frame loads while the current one is shown
-    let playGen = 0;
+    // Next frame after max(delay, time to load it)
     function scheduleNextTick() {
       if (!isPlaying) return;
-      const frames = getActiveFrames();
-      if (currentIdx >= frames.length - 1) {
-        stopPlay();
-        return;
-      }
+      if (currentIdx >= getActiveFrames().length - 1) { stopPlay(); return; }
       const gen = playGen;
       const next = currentIdx + 1;
       const delay = parseInt(speedSelect.value, 10) || 500;
@@ -1240,199 +1055,18 @@
           else scheduleNextTick();
         });
     }
-
     function stopPlay() {
       isPlaying = false;
       playGen++;
       playBtn.textContent = "▶ 再生";
-      if (timerId) {
-        clearTimeout(timerId);
-        timerId = null;
-      }
+      if (timerId) { clearTimeout(timerId); timerId = null; }
     }
-
-    // ---- Zoom (Japan Detail only) -------------------------------------------
-    // The view is scale z and offset (ox, oy) as fractions of the map card, applied to .zoom-inner.
-    // "📍 現在地付近" zooms to the user's location; pinch (or Ctrl+wheel / trackpad pinch) zooms freely,
-    // and one finger / the mouse drags the map while zoomed.
-    const LOC_ZOOM = 2.2, MAX_ZOOM = 4;
-    const msmZoom = document.getElementById("msmZoom");
-    const zoomBtn = document.getElementById("zoomBtn");
-    const view = { z: 1, ox: 0, oy: 0 };
-    let picking = false;
-    function savedLoc() {
-      try { return JSON.parse(ghStore.get("loc") || "null"); } catch (_) { return null; }
-    }
-    function mapBox() {
-      return manifest && manifest.msm && manifest.msm.map_box;
-    }
-    function renderView(animate) {
-      view.z = Math.min(MAX_ZOOM, Math.max(1, view.z));
-      // keep the image covering the card
-      view.ox = Math.min(0, Math.max(1 - view.z, view.ox));
-      view.oy = Math.min(0, Math.max(1 - view.z, view.oy));
-      msmZoom.classList.toggle("dragging", !animate);
-      msmZoom.style.transform = view.z === 1 ? "" : `translate(${(view.ox * 100).toFixed(3)}%, ${(view.oy * 100).toFixed(3)}%) scale(${view.z.toFixed(4)})`;
-      msmZoom.classList.toggle("zoomed", view.z > 1.001);
-      if (!picking) zoomBtn.textContent = view.z > 1.001 ? "🗾 全体" : "📍 現在地付近";
-      scheduleBadges();
-    }
-    // Put the image point (fx, fy) (fractions of the image) at the card centre with zoom z
-    function centreOn(fx, fy, z, animate) {
-      view.z = z;
-      view.ox = 0.5 - z * fx;
-      view.oy = 0.5 - z * fy;
-      renderView(animate);
-    }
-    function lonLatToFrac(loc) {
-      const box = mapBox();
-      if (!box) return null;
-      const [lo0, lo1, la0, la1] = box.extent;
-      if (loc.lon < lo0 || loc.lon > lo1 || loc.lat < la0 || loc.lat > la1) return null;
-      return [box.x0 + ((loc.lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0), box.y0 + ((la1 - loc.lat) / (la1 - la0)) * (box.y1 - box.y0)];
-    }
-    function zoomToLoc(loc, animate) {
-      const f = lonLatToFrac(loc);
-      if (!f) { showMsg("現在地が日本詳細の地図の範囲外のため、拡大できません。", false); return; }
-      centreOn(f[0], f[1], LOC_ZOOM, animate);
-    }
-    function startPicking(reason) {
-      picking = true;
-      msmZoom.classList.add("picking");
-      zoomBtn.textContent = "📍 地図を押してください";
-      showMsg(reason + "地図の見たい場所を押すと、そこを中心に拡大します（次からはその場所を使います）。", false);
-    }
-    // auto: on page load (no prompts or messages when the location is not available)
-    function locate(auto) {
-      const fallback = (reason) => {
-        if (savedLoc()) zoomToLoc(savedLoc(), !auto);
-        else if (!auto) startPicking(reason);
-      };
-      if (!navigator.geolocation || !window.isSecureContext) {
-        fallback("この画面では現在地を取得できません（https のページでのみ使えます）。");
-        return;
-      }
-      if (!auto) zoomBtn.textContent = "⌛ 取得中…";
-      if (auto && savedLoc()) zoomToLoc(savedLoc(), false); // show the last place at once, then refine
-      navigator.geolocation.getCurrentPosition(
-        (p) => {
-          const loc = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) };
-          ghStore.set("loc", JSON.stringify(loc));
-          if (!auto || !userMoved) zoomToLoc(loc, true);
-        },
-        (err) => { renderView(true); if (!auto || !savedLoc()) fallback(`現在地を取得できませんでした（${err.message}）。`); },
-        { timeout: 10000, maximumAge: 10 * 60 * 1000 }
-      );
-    }
-    zoomBtn.addEventListener("click", () => {
-      if (picking) { picking = false; msmZoom.classList.remove("picking"); showMsg(""); renderView(true); return; }
-      if (view.z > 1.001) { view.z = 1; renderView(true); return; }
-      showMsg("");
-      locate(false);
-    });
-
-    // --- gestures
-    let userMoved = false; // the user zoomed or dragged: a late location answer no longer moves the map
-    const card = () => msmZoom.parentElement.getBoundingClientRect();
-    function zoomAt(clientX, clientY, newZ) {
-      const r = card();
-      const mx = (clientX - r.left) / r.width, my = (clientY - r.top) / r.height;
-      const px = (mx - view.ox) / view.z, py = (my - view.oy) / view.z; // image point under the finger
-      view.z = Math.min(MAX_ZOOM, Math.max(1, newZ));
-      view.ox = mx - px * view.z;
-      view.oy = my - py * view.z;
-      renderView(false);
-    }
-    let gesture = null;
-    const touchMid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
-    const touchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-    msmZoom.addEventListener("touchstart", (e) => {
-      if (picking) return;
-      if (e.touches.length === 2) {
-        const [mx, my] = touchMid(e.touches);
-        const r = card();
-        gesture = { kind: "pinch", d0: touchDist(e.touches), z0: view.z,
-          px: ((mx - r.left) / r.width - view.ox) / view.z, py: ((my - r.top) / r.height - view.oy) / view.z };
-      } else if (e.touches.length === 1 && view.z > 1.001) {
-        gesture = { kind: "pan", x: e.touches[0].clientX, y: e.touches[0].clientY, ox: view.ox, oy: view.oy };
-      }
-    }, { passive: true });
-    msmZoom.addEventListener("touchmove", (e) => {
-      if (!gesture) return;
-      e.preventDefault(); // no page scroll / browser zoom while handling the map
-      userMoved = true;
-      const r = card();
-      if (gesture.kind === "pinch" && e.touches.length >= 2) {
-        const [mx, my] = touchMid(e.touches);
-        view.z = Math.min(MAX_ZOOM, Math.max(1, gesture.z0 * (touchDist(e.touches) / gesture.d0)));
-        view.ox = (mx - r.left) / r.width - gesture.px * view.z;
-        view.oy = (my - r.top) / r.height - gesture.py * view.z;
-        renderView(false);
-      } else if (gesture.kind === "pan" && e.touches.length === 1) {
-        view.ox = gesture.ox + (e.touches[0].clientX - gesture.x) / r.width;
-        view.oy = gesture.oy + (e.touches[0].clientY - gesture.y) / r.height;
-        renderView(false);
-      }
-    }, { passive: false });
-    msmZoom.addEventListener("touchend", (e) => {
-      if (e.touches.length === 1 && view.z > 1.001) {
-        gesture = { kind: "pan", x: e.touches[0].clientX, y: e.touches[0].clientY, ox: view.ox, oy: view.oy };
-      } else if (e.touches.length === 0) {
-        gesture = null;
-        renderView(true);
-      }
-    });
-    // Desktop: Ctrl+wheel (and trackpad pinch, which arrives as Ctrl+wheel) zooms; dragging pans
-    msmZoom.addEventListener("wheel", (e) => {
-      if (!e.ctrlKey) return;
-      e.preventDefault();
-      userMoved = true;
-      zoomAt(e.clientX, e.clientY, view.z * Math.exp(-e.deltaY * 0.01));
-    }, { passive: false });
-    let drag = null;
-    msmZoom.addEventListener("mousedown", (e) => {
-      if (picking || view.z <= 1.001 || e.button !== 0) return;
-      e.preventDefault();
-      drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy };
-    });
-    window.addEventListener("mousemove", (e) => {
-      if (!drag) return;
-      userMoved = true;
-      const r = card();
-      view.ox = drag.ox + (e.clientX - drag.x) / r.width;
-      view.oy = drag.oy + (e.clientY - drag.y) / r.height;
-      renderView(false);
-    });
-    window.addEventListener("mouseup", () => { drag = null; });
-    msmZoom.addEventListener("dblclick", (e) => {
-      if (picking) return;
-      userMoved = true;
-      zoomAt(e.clientX, e.clientY, view.z > 1.001 ? 1 : LOC_ZOOM);
-    });
-
-    // Picking a place on a page without location access
-    msmZoom.addEventListener("click", (e) => {
-      const box = mapBox();
-      if (!picking || !box) return;
-      const r = msmImg.getBoundingClientRect();
-      const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-      const [lo0, lo1, la0, la1] = box.extent;
-      const lon = lo0 + ((fx - box.x0) / (box.x1 - box.x0)) * (lo1 - lo0);
-      const lat = la1 - ((fy - box.y0) / (box.y1 - box.y0)) * (la1 - la0);
-      if (lon < lo0 || lon > lo1 || lat < la0 || lat > la1) return;
-      picking = false;
-      msmZoom.classList.remove("picking");
-      showMsg("");
-      const loc = { lat: +lat.toFixed(3), lon: +lon.toFixed(3) };
-      ghStore.set("loc", JSON.stringify(loc));
-      zoomToLoc(loc, true);
-    });
 
     // ---- City badges over the Japan Detail map -------------------------------
-    const badgeLayer = document.getElementById("badgeLayer");
-    const badgeBtn = document.getElementById("badgeBtn");
-    let showBadges = ghStore.get("badges") !== "0";
-    let badgeIdx = -1; // the frame whose values are shown (follows the map image)
+    const badgeLayer = $("badgeLayer");
+    const badgeBtn = $("badgeBtn");
+    let showBadges = store.get("badges") !== "0";
+    let badgeIdx = -1;
     function hexRgb(h) { return [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255); }
     function tempColor(t, stops) {
       const tc = Math.min(Math.max(t, stops[0][0]), stops[stops.length - 1][0]);
@@ -1465,21 +1099,20 @@
       badgeBtn.classList.toggle("hidden", !(m && m.cities));
       badgeBtn.classList.toggle("off", !showBadges);
       badgeLayer.innerHTML = "";
-      if (!showBadges || currentMode !== "msm" || !m || !m.cities || !f || !f.cv || !m.map_box) return;
+      if (!showBadges || currentMode !== "msm" || !m || !m.cities || !f || !f.cv || !m.map_box || !msmP.ready) return;
       const st = m.badge_style;
       const box = m.map_box;
       const [lo0, lo1, la0, la1] = box.extent;
-      const W = badgeLayer.clientWidth, H = badgeLayer.clientHeight;
-      if (!W || !H) return;
-      // card pixel of a lon/lat under the current zoom
+      const g = geom(msmP);
+      const sw = msmP.iw * msmP.s, sh = msmP.ih * msmP.s;
       const toPx = (lon, lat) => {
         const fx = box.x0 + ((lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0);
         const fy = box.y0 + ((la1 - lat) / (la1 - la0)) * (box.y1 - box.y0);
-        return [(view.ox + view.z * fx) * W, (view.oy + view.z * fy) * H];
+        return [msmP.tx + fx * sw, msmP.ty + fy * sh];
       };
-      // map area on screen: badges stay inside it
+      // visible map area (above the controls): badges stay inside it
       const [mx0, my0] = toPx(lo0, la1), [mx1, my1] = toPx(lo1, la0);
-      const vx0 = Math.max(0, mx0), vy0 = Math.max(0, my0), vx1 = Math.min(W, mx1), vy1 = Math.min(H, my1);
+      const vx0 = Math.max(0, mx0), vy0 = Math.max(0, my0), vx1 = Math.min(g.W, mx1), vy1 = Math.min(g.VH, my1);
 
       const svgNS = "http://www.w3.org/2000/svg";
       const leaders = document.createElementNS(svgNS, "svg");
@@ -1502,7 +1135,7 @@
         if (u !== null && w !== null && u !== undefined) {
           const spd = Math.hypot(u, w);
           const col = windColor(spd, st.wind_classes);
-          const deg = (Math.atan2(u, w) * 180) / Math.PI; // direction the wind blows towards, clockwise from north
+          const deg = (Math.atan2(u, w) * 180) / Math.PI;
           const sym = spd >= 1
             ? `<svg viewBox="-8 -8 16 16"><path d="${ARROW}" fill="${col}" stroke="#0b1220" stroke-width="0.6" transform="rotate(${deg.toFixed(0)})"/></svg>`
             : `<svg viewBox="-8 -8 16 16"><circle r="4.2" fill="none" stroke="${col}" stroke-width="1.8"/></svg>`;
@@ -1517,20 +1150,23 @@
         badgeLayer.appendChild(el);
         items.push({ c, el, pill, x, y });
       });
-      // one layout pass for all sizes
       for (const it of items) {
         it.pw = it.pill.offsetWidth; it.ph = it.pill.offsetHeight;
         it.ew = it.el.offsetWidth; it.eh = it.el.offsetHeight;
       }
-      const taken = [];
+      // the buttons on the map are kept clear
+      const pr = msmP.el.getBoundingClientRect();
+      const taken = [...msmP.el.querySelectorAll(".map-btn")].filter((b) => b.offsetParent).map((b) => {
+        const q = b.getBoundingClientRect();
+        return { x0: q.left - pr.left, x1: q.right - pr.left, y0: q.top - pr.top, y1: q.bottom - pr.top };
+      });
       const free = (r) => r.x0 >= vx0 && r.x1 <= vx1 && r.y0 >= vy0 && r.y1 <= vy1 &&
         !taken.some((q) => r.x0 < q.x1 + 2 && q.x0 < r.x1 + 2 && r.y0 < q.y1 + 2 && q.y0 < r.y1 + 2);
       const order = [...items].sort((a, b) => a.c.tier - b.c.tier);
       for (const it of order) {
-        // the pill is centred on the city; major cities may move up/down (with a leader line) to make room
         const shifts = it.c.tier === 1 ? [0, -1, 1] : [0];
         let placed = null;
-        for (const withName of it.c.tier === 1 ? [true, false] : [true]) { // only major cities may drop the name
+        for (const withName of it.c.tier === 1 ? [true, false] : [true]) {
           for (const k of shifts) {
             const dy = k * (it.ph * 0.75 + 2);
             const w = withName ? it.ew : it.pw, hh = withName ? it.eh : it.ph;
@@ -1559,27 +1195,36 @@
     }
     badgeBtn.addEventListener("click", () => {
       showBadges = !showBadges;
-      ghStore.set("badges", showBadges ? "1" : "0");
+      store.set("badges", showBadges ? "1" : "0");
       drawBadges();
     });
-    window.addEventListener("resize", scheduleBadges);
-    msmImg.addEventListener("load", scheduleBadges); // the card height is known once the first image is in
 
-    // ---- Legend ---------------------------------------------------------------
-    const legendCard = document.getElementById("legendCard");
-    legendCard.open = ghStore.get("legend") !== "0";
-    legendCard.addEventListener("toggle", () => ghStore.set("legend", legendCard.open ? "1" : "0"));
+    // ---- Legend (popover from the button at the right of the controls) ---------------
+    const legendPop = $("legendPop"), legendBtn = $("legendBtn");
+    function setLegend(open) {
+      legendPop.classList.toggle("hidden", !open);
+      legendBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      legendBtn.textContent = open ? "凡例 ▾" : "凡例 ▴";
+    }
+    legendBtn.addEventListener("click", (e) => { e.stopPropagation(); setLegend(legendPop.classList.contains("hidden")); });
+    document.addEventListener("pointerdown", (e) => {
+      if (!legendPop.classList.contains("hidden") && !legendPop.contains(e.target) && e.target !== legendBtn) setLegend(false);
+    });
     function precipBar(levels, colors) {
-      // colours[k] fills levels[k]..levels[k+1]; the last colour is "more than the last level"
       let h = '<div class="lg-bar">';
       for (let k = 0; k < levels.length; k++) {
         h += `<div><span class="sw" style="background:${colors[k]}"></span><span class="tk">${k === levels.length - 1 ? levels[k] + "+" : levels[k]}</span></div>`;
       }
       return h + "</div>";
     }
+    // isobar sample: white line with a dark edge, as drawn on the maps
+    function isoSample(w, dashed) {
+      const d = dashed ? ' stroke-dasharray="4 3"' : "";
+      return `<svg width="34" height="12" viewBox="0 0 34 12"><line x1="2" y1="6" x2="32" y2="6" stroke="#1f2937" stroke-width="${w + 1.6}"${d}/><line x1="2" y1="6" x2="32" y2="6" stroke="#fff" stroke-width="${w}"${d}/></svg>`;
+    }
     function renderLegend(mode) {
       const lg = manifest && manifest.legend;
-      const body = document.getElementById("legendBody");
+      const body = $("legendBody");
       if (!lg) { body.innerHTML = ""; return; }
       const rows = [];
       if (mode === "msm" && hasMsmData()) {
@@ -1587,205 +1232,169 @@
         const st = m.badge_style || {};
         rows.push(`<div class="lg-row"><span class="lg-k">降水量<br><small>mm/前${m.step_hours}時間</small></span>${precipBar(lg.msm_levels, lg.precip_colors)}</div>`);
         rows.push(`<div class="lg-row"><span class="lg-k">雲</span><span class="lg-chip"><span class="c" style="background:linear-gradient(90deg,#1b3a5c,#f1f5f9)"></span>白い幕（濃いほど雲が多い）</span></div>`);
-        rows.push(`<div class="lg-row"><span class="lg-k">等圧線</span><span><span class="lg-line"></span> 海面気圧 4hPaごと（数字は 8hPaごと）</span><span><b style="color:#ff6b6b">L</b> 低気圧　<b style="color:#74c0fc">H</b> 高気圧</span></div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k">等圧線<br><small>海面気圧</small></span><span class="lg-iso">${isoSample(1, false)} 4hPaごと</span><span class="lg-iso">${isoSample(2.4, false)} 20hPaごと</span><span class="lg-iso">${isoSample(1, true)} 2hPaごとの補助線（気圧の傾きがゆるい所）</span></div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k"></span><span><b style="color:#ff6b6b">L</b> 低気圧　<b style="color:#74c0fc">H</b> 高気圧</span></div>`);
         if (st.rh_classes) {
-          rows.push(`<div class="lg-row"><span class="lg-k">温湿度・風</span><span>都市ごとに <b>気温(℃) ｜ 湿度(%) ｜ 風</b>（左上のボタンで表示・非表示）</span></div>`);
+          rows.push(`<div class="lg-row"><span class="lg-k">温湿度・風</span><span>都市ごとに <b>気温(℃) ｜ 湿度(%) ｜ 風</b>（左上のボタンで表示・非表示、拡大すると都市が増えます）</span></div>`);
           rows.push(`<div class="lg-row"><span class="lg-k">湿度</span>${st.rh_classes.map((c) => `<span class="lg-chip"><span class="c" style="background:${c[1]}"></span>${c[2]}%</span>`).join("")}</div>`);
           const wl = ["2以下", "5以下", "8以下", "8超（数字も表示）"];
           rows.push(`<div class="lg-row"><span class="lg-k">風 (m/s)</span>${st.wind_classes.map((c, i) => `<span class="lg-chip"><svg width="14" height="14" viewBox="-8 -8 16 16" style="background:#0b1220;border-radius:3px"><path d="${ARROW}" fill="${c[1]}" transform="rotate(90)"/></svg>${wl[i]}</span>`).join("")}<span>矢印は風が吹いていく向き、○はほぼ無風</span></div>`);
         }
-        rows.push(`<div class="lg-row lg-src">出典: 気象庁メソモデル (MSM 5km)。データは AWS Open Data（open-meteo）。点線より先のコマは1つ前の 00Z/12Z の回</div>`);
       } else {
         rows.push(`<div class="lg-row"><span class="lg-k">降水量<br><small>mm/前12時間</small></span>${precipBar(lg.gsm_levels, lg.precip_colors)}<span>（+6h のコマは前6時間、初期時刻は降水なし）</span></div>`);
-        rows.push(`<div class="lg-row"><span class="lg-k">等圧線</span><span><span class="lg-line dark"></span> 海面気圧 4hPaごと</span><span><span class="lg-line dark bold"></span> 20hPaごと（数字付き）</span><span><b style="color:#dc2626">L</b> 低気圧　<b style="color:#1d4ed8">H</b> 高気圧（日本近辺は中心気圧も表示）</span></div>`);
-        rows.push(`<div class="lg-row lg-src">出典: 気象庁全球モデル (GSM 0.5°)。データは AWS Open Data（open-meteo）</div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k">等圧線<br><small>海面気圧</small></span><span class="lg-iso">${isoSample(1, false)} 4hPaごと</span><span class="lg-iso">${isoSample(2.4, false)} 20hPaごと</span>${mode !== "global" ? `<span class="lg-iso">${isoSample(1, true)} 2hPaごとの補助線（日本近辺のみ）</span>` : ""}</div>`);
+        rows.push(`<div class="lg-row"><span class="lg-k"></span><span><b style="color:#dc2626">L</b> 低気圧　<b style="color:#1d4ed8">H</b> 高気圧（日本近辺は中心気圧も表示）</span></div>`);
       }
+      rows.push(`<div class="lg-row"><span class="lg-k">操作</span><span>2本指・ホイールで拡大縮小、ドラッグで移動、ダブルクリックで拡大。キー: [Space] 再生/停止、[←/→] 1コマ、[Shift+←/→] 24時間</span></div>`);
+      rows.push(`<div class="lg-meta">${metaText()}</div>`);
       body.innerHTML = rows.join("");
     }
 
+    // ---- Tabs -----------------------------------------------------------------------
     function setMode(mode, preserveTimestamp = true) {
-      const prevFrames = getActiveFrames();
-      const prevIso = (preserveTimestamp && prevFrames[currentIdx]) ? prevFrames[currentIdx].valid_iso : null;
-
       stopPlay();
-      currentMode = mode;
-      document.querySelectorAll(".tab-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.mode === mode);
-      });
-
-      {
-        playerControls.classList.remove("hidden");
-        pngViewer.classList.remove("hidden");
-        renderLegend(mode);
-        pngViewer.classList.toggle("dual", mode === "both");
-
-        msmCard.classList.toggle("hidden", mode !== "msm");
-        japanCard.classList.toggle("hidden", !(mode === "japan" || mode === "both"));
-        globalCard.classList.toggle("hidden", !(mode === "global" || mode === "both"));
-
-        updateHeaderAndTimelineUI();
-        const nextFrames = getActiveFrames();
-        const nextIdx = prevIso ? findMatchingFrameIndex(nextFrames, prevIso) : nowIndex(nextFrames);
-        setFrame(nextIdx);
-        if (manifest) preloadForMode(mode);
-      }
-    }
-
-    async function renderCommentary(comm) {
-      let data = comm;
-      if (!data) {
-        try {
-          if (source === "github") {
-            data = await (await ghRaw("output/commentary.json", { noStore: true })).json();
-          } else {
-            const r = await fetch("commentary.json?t=" + Date.now());
-            if (r.ok) data = await r.json();
-          }
-        } catch (_) {}
-      }
-      const card = document.getElementById("commentaryCard");
-      if (!data || !data.overview) {
-        card.classList.add("hidden");
+      document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+      if (mode === "notes") {
+        currentMode = mode;
+        setLegend(false);
+        stage.classList.add("hidden");
+        notesView.classList.remove("hidden");
         return;
       }
-      card.classList.remove("hidden");
-      document.getElementById("commentaryTitle").textContent = `📝 11日間の天気概況解説（GSM初期時刻: ${data.reference_jst || ""}）`;
-      document.getElementById("commentaryBadge").textContent = data.source_label || "";
-      document.getElementById("commentaryOverview").textContent = data.overview;
-      const secWrap = document.getElementById("commentarySections");
-      secWrap.innerHTML = "";
-      (data.sections || []).forEach((s) => {
+      const prevFrames = currentMode === "notes" ? [] : getActiveFrames();
+      const prevIso = preserveTimestamp && prevFrames[currentIdx] ? prevFrames[currentIdx].valid_iso : null;
+      const wasNotes = currentMode === "notes";
+      currentMode = mode;
+      lastMapMode = mode;
+      notesView.classList.add("hidden");
+      stage.classList.remove("hidden");
+      panesEl.classList.toggle("dual", mode === "both");
+      panes.msm.el.classList.toggle("hidden", mode !== "msm");
+      panes.japan.el.classList.toggle("hidden", !(mode === "japan" || mode === "both"));
+      panes.global.el.classList.toggle("hidden", !(mode === "global" || mode === "both"));
+      renderLegend(mode);
+      updateHeaderAndTimelineUI();
+      relayoutAll();
+      const nextFrames = getActiveFrames();
+      const nextIdx = wasNotes ? currentIdx : prevIso ? findMatchingFrameIndex(nextFrames, prevIso) : nowIndex(nextFrames);
+      setFrame(nextIdx);
+      if (manifest) preloadForMode(mode);
+    }
+    document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => setMode(btn.dataset.mode, true)));
+
+    // ---- Weather commentary (home network only) ---------------------------------------
+    async function loadCommentary() {
+      let data = source === "local" ? manifest && manifest.commentary : null; // shown only on the home network
+      if (!data && source === "local") {
+        try {
+          const r = await fetch("commentary.json?t=" + Date.now(), { cache: "no-store" });
+          if (r.ok) data = await r.json();
+        } catch (_) {}
+      }
+      commentary = data && data.overview ? data : null;
+      $("notesTabBtn").classList.toggle("hidden", !commentary);
+      if (!commentary) { if (currentMode === "notes") setMode(lastMapMode, false); return; }
+      $("notesTitle").textContent = `天気概況（GSM ${commentary.reference_jst || ""} 初期）`;
+      $("notesBadge").textContent = commentary.source_label || "";
+      $("notesOverview").textContent = commentary.overview;
+      const wrap = $("notesSections");
+      wrap.innerHTML = "";
+      (commentary.sections || []).forEach((s) => {
         const div = document.createElement("div");
-        div.className = "commentary-sec";
+        div.className = "notes-sec";
         const h3 = document.createElement("h3");
         h3.textContent = s.heading;
         const p = document.createElement("p");
         p.textContent = s.body;
-        div.appendChild(h3);
-        div.appendChild(p);
-        secWrap.appendChild(div);
+        div.append(h3, p);
+        wrap.appendChild(div);
       });
-      document.getElementById("commentaryCaution").textContent = data.caution || "";
+      $("notesCaution").textContent = commentary.caution || "";
     }
 
+    // ---- Controls -------------------------------------------------------------------
+    const dayJump = () => Math.max(1, Math.round(24 / getActiveStepHours()));
     playBtn.addEventListener("click", () => (isPlaying ? stopPlay() : startPlay()));
-    document.getElementById("firstBtn").addEventListener("click", () => { stopPlay(); setFrame(nowIndex(getActiveFrames())); });
+    $("firstBtn").addEventListener("click", () => { stopPlay(); setFrame(nowIndex(getActiveFrames())); });
     prevBtn.addEventListener("click", () => { stopPlay(); setFrame(currentIdx - 1); });
     nextBtn.addEventListener("click", () => { stopPlay(); setFrame(currentIdx + 1); });
-    document.getElementById("prevDayBtn").addEventListener("click", () => {
-      stopPlay();
-      const jump = Math.max(1, Math.round(24 / getActiveStepHours()));
-      setFrame(currentIdx - jump);
-    });
-    document.getElementById("nextDayBtn").addEventListener("click", () => {
-      stopPlay();
-      const jump = Math.max(1, Math.round(24 / getActiveStepHours()));
-      setFrame(currentIdx + jump);
-    });
-
-    slider.addEventListener("input", (e) => {
-      stopPlay();
-      setFrame(parseInt(e.target.value, 10));
-    });
-
-    speedSelect.addEventListener("change", () => {
-      if (isPlaying) {
-        clearTimeout(timerId);
-        scheduleNextTick();
-      }
-    });
-
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setMode(btn.dataset.mode, true));
-    });
-
-    fadeToggle.checked = ghStore.get("crossfade") !== "0";
-    fadeToggle.addEventListener("change", () => ghStore.set("crossfade", fadeToggle.checked ? "1" : "0"));
-
-    document.getElementById("ghSave").addEventListener("click", () => {
-      ghStore.set("owner", document.getElementById("ghOwner").value.trim());
-      ghStore.set("repo", document.getElementById("ghRepo").value.trim());
-      ghStore.set("branch", document.getElementById("ghBranch").value.trim());
-      ghStore.set("token", document.getElementById("ghToken").value.trim());
-      location.reload();
-    });
+    $("prevDayBtn").addEventListener("click", () => { stopPlay(); setFrame(currentIdx - dayJump()); });
+    $("nextDayBtn").addEventListener("click", () => { stopPlay(); setFrame(currentIdx + dayJump()); });
+    slider.addEventListener("input", (e) => { stopPlay(); setFrame(parseInt(e.target.value, 10)); });
+    speedSelect.addEventListener("change", () => { if (isPlaying) { clearTimeout(timerId); scheduleNextTick(); } });
 
     window.addEventListener("keydown", (e) => {
-      if (e.target && e.target.tagName === "INPUT" && e.target.type !== "range") return;
-      if (currentMode === "gif" || !manifest) return;
-      if (!document.getElementById("updateDlg").classList.contains("hidden")) {
-        if (e.key === "Escape") document.getElementById("updateNo").click();
-        return; // the dialog's buttons handle Enter / Space themselves
+      if (e.target && (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range"))) return;
+      if (!manifest || currentMode === "notes") return;
+      if (!$("updateDlg").classList.contains("hidden")) {
+        if (e.key === "Escape") $("updateNo").click();
+        return;
       }
+      if (e.key === "Escape") { setLegend(false); return; }
       if (e.code === "Space") {
         e.preventDefault();
         isPlaying ? stopPlay() : startPlay();
-      } else if (e.code === "ArrowRight") {
+      } else if (e.code === "ArrowRight" || e.code === "ArrowLeft") {
         e.preventDefault();
         stopPlay();
-        const jump = e.shiftKey ? Math.max(1, Math.round(24 / getActiveStepHours())) : 1;
-        setFrame(currentIdx + jump);
-      } else if (e.code === "ArrowLeft") {
-        e.preventDefault();
-        stopPlay();
-        const jump = e.shiftKey ? Math.max(1, Math.round(24 / getActiveStepHours())) : 1;
-        setFrame(currentIdx - jump);
+        const jump = e.shiftKey ? dayJump() : 1;
+        setFrame(currentIdx + (e.code === "ArrowRight" ? jump : -jump));
       }
     });
 
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      relayoutAll();
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { if (manifest && currentMode !== "notes") buildDayTicks(getActiveFrames()); }, 150);
+    });
+    // the controls' height can change (e.g. the ticks wrap): keep the maps above them
+    if (window.ResizeObserver) new ResizeObserver(() => relayoutAll()).observe(hud);
+
     // ---- New data while the page is open ------------------------------------
-    // Every 10 minutes (and when the page comes back to the front) the manifest is checked; when the
-    // Raspberry Pi has published new data, a dialog offers to switch to it.
-    const updateDlg = document.getElementById("updateDlg");
+    const updateDlg = $("updateDlg");
     let pendingManifest = null;
     let dismissedKey = "";
     const manifestKey = (m) => (m ? [m.generated_jst, m.reference_utc, m.msm && m.msm.reference_utc].join("|") : "");
-    async function fetchManifest() {
-      if (source === "local") {
-        const r = await fetch("manifest.json?t=" + Date.now(), { cache: "no-store" });
-        if (!r.ok) throw new Error("manifest " + r.status);
-        return r.json();
-      }
-      return (await ghRaw("output/manifest.json", { noStore: true })).json();
-    }
     async function checkForUpdate() {
       if (!manifest || document.hidden || pendingManifest) return;
       let m;
-      try { m = await fetchManifest(); } catch (_) { return; }
+      try { m = await fetchManifestFrom(source); } catch (_) { return; }
       const k = manifestKey(m);
       if (!k || k === manifestKey(manifest) || k === dismissedKey) return;
       pendingManifest = m;
       const parts = [];
       if (m.msm && (!manifest.msm || m.msm.reference_utc !== manifest.msm.reference_utc)) parts.push(`日本詳細（MSM）: ${m.msm.reference_jst} 初期`);
       if (m.reference_utc !== manifest.reference_utc) parts.push(`日本近辺・全球（GSM）: ${m.reference_jst} 初期`);
-      document.getElementById("updateText").innerHTML =
+      $("updateText").innerHTML =
         (parts.length ? parts.map((t) => "・" + t).join("<br>") + "<br>" : "") +
         `（${m.generated_jst} 更新）<br>表示を新しいデータに切り替えますか？`;
       updateDlg.classList.remove("hidden");
-      document.getElementById("updateYes").focus();
+      $("updateYes").focus();
     }
     function applyNewManifest(m) {
       stopPlay();
-      // old images: blob URLs are freed a little later (the crossfade may still be using one)
+      // old blob: URLs are freed a little later (the crossfade may still be using one)
       const old = [...urlCache.values()];
       setTimeout(() => old.forEach((p) => p.then((u) => { if (String(u).startsWith("blob:")) URL.revokeObjectURL(u); }).catch(() => {})), 5000);
       urlCache.clear();
-      dataUpdated = true;
       manifest = m;
-      document.getElementById("msmTabBtn").classList.toggle("hidden", !hasMsmData());
-      if (!hasMsmData() && currentMode === "msm") currentMode = "japan";
-      setMode(currentMode, false); // back to the frame nearest to now, with the new data
-      renderCommentary(manifest.commentary);
+      $("msmTabBtn").classList.toggle("hidden", !hasMsmData());
+      let mode = currentMode;
+      if (!hasMsmData() && mode === "msm") mode = "japan";
+      if (mode === "notes") { currentMode = lastMapMode; setMode(lastMapMode, false); setMode("notes"); }
+      else setMode(mode, false);
+      loadCommentary();
     }
-    document.getElementById("updateYes").addEventListener("click", () => {
+    $("updateYes").addEventListener("click", () => {
       updateDlg.classList.add("hidden");
       const m = pendingManifest;
       pendingManifest = null;
       if (m) applyNewManifest(m);
     });
-    document.getElementById("updateNo").addEventListener("click", () => {
+    $("updateNo").addEventListener("click", () => {
       updateDlg.classList.add("hidden");
-      dismissedKey = manifestKey(pendingManifest); // ask again only when even newer data arrives
+      dismissedKey = manifestKey(pendingManifest);
       pendingManifest = null;
     });
     setInterval(checkForUpdate, 10 * 60 * 1000);
