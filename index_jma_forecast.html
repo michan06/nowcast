@@ -178,17 +178,35 @@
       cursor: pointer;
       height: 6px;
     }
+    /* Date/time labels under the slider, each placed exactly under its frame */
     .day-ticks {
-      display: flex;
-      justify-content: space-between;
+      position: relative;
+      height: 1.3em;
       font-size: 0.72rem;
       color: var(--muted);
-      padding: 0 2px;
       user-select: none;
     }
     .day-ticks span {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      white-space: nowrap;
       cursor: pointer;
     }
+    .day-ticks span.d {
+      color: #e2e8f0;
+      font-weight: 700;
+    }
+    /* Where the forecast switches to the previous 00Z/12Z run */
+    .ext-mark {
+      position: absolute;
+      top: 17px;
+      height: 18px;
+      border-left: 2px dashed #94a3b8;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .ext-mark.hidden { display: none; }
     .day-ticks span:hover {
       color: var(--accent);
     }
@@ -277,6 +295,40 @@
     .map-card {
       position: relative;
     }
+    /* Zoom around the user's location: the image (and the fade layer) are scaled inside the card */
+    .zoom-inner {
+      position: relative;
+      width: 100%;
+      transform-origin: 0 0;
+      transition: transform 0.35s ease;
+    }
+    .zoom-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      z-index: 3;
+      background: rgba(15, 23, 42, 0.82);
+      color: #e2e8f0;
+      border: 1px solid #64748b;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .zoom-btn:hover { background: rgba(51, 65, 85, 0.95); }
+    .loc-pin {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: rgba(14, 165, 233, 0.75);
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.35);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .zoom-inner.picking { cursor: crosshair; }
     /* Crossfade: the previous frame is laid over the new one and faded out */
     .map-card img.fade-layer {
       position: absolute;
@@ -488,6 +540,7 @@
 
       <div class="slider-wrap">
         <div class="now-mark hidden" id="nowMark"><span class="lbl" title="いまの時刻のコマへ">今</span><span class="line"></span></div>
+        <div class="ext-mark hidden" id="extMark"></div>
         <input type="range" id="frameSlider" min="0" max="26" value="0" step="1" />
         <div class="day-ticks" id="dayTicks"></div>
       </div>
@@ -519,7 +572,11 @@
 
     <div class="viewer-grid" id="pngViewer">
       <div class="map-card" id="msmCard">
-        <img id="msmImg" alt="JMA MSM 日本詳細予報" />
+        <div class="zoom-inner" id="msmZoom">
+          <img id="msmImg" alt="JMA MSM 日本詳細予報" />
+          <div class="loc-pin hidden" id="locPin"></div>
+        </div>
+        <button class="zoom-btn" id="zoomBtn" title="現在地のまわりを拡大します">📍 現在地付近</button>
       </div>
       <div class="map-card hidden" id="japanCard">
         <img id="japanImg" alt="JMA GSM 日本近辺・フィリピン海予報" />
@@ -760,6 +817,8 @@
       }
 
       setMode(currentMode, false);
+      applyZoom();
+      if (zoomOn) locate(true); // refresh the saved location quietly
       renderCommentary(manifest.commentary);
     }
 
@@ -784,7 +843,8 @@
 
       if (currentMode === "msm" && hasMsmData()) {
         const m = manifest.msm;
-        metaInfo.textContent = `MSM初期時刻: ${m.reference_jst} (${m.reference_utc}) | ${m.max_lead_hours}時間先まで (${stepH}時間刻み) | 更新: ${manifest.generated_jst}`;
+        const extTxt = m.ext_reference_jst ? ` | 点線より先は ${m.ext_reference_jst} 初期の回` : "";
+        metaInfo.textContent = `MSM初期時刻: ${m.reference_jst} (${m.reference_utc}) | ${m.max_lead_hours}時間先まで (${stepH}時間刻み)${extTxt} | 更新: ${manifest.generated_jst}`;
         modelPill.textContent = `MSM 5km (${stepH}h刻み)`;
         modelPill.classList.remove("gsm-only");
       } else if (manifest) {
@@ -812,22 +872,87 @@
     setInterval(() => { if (manifest) updateNowMark(); }, 5 * 60 * 1000);
     nowMark.querySelector(".lbl").addEventListener("click", () => { stopPlay(); setFrame(nowIndex(getActiveFrames())); });
 
+    // JST parts of an ISO time
+    function jstParts(iso) {
+      const d = new Date(Date.parse(iso) + 9 * 3600000);
+      return { M: d.getUTCMonth() + 1, D: d.getUTCDate(), h: d.getUTCHours(), wd: "日月火水木金土"[d.getUTCDay()], key: d.toISOString().slice(0, 10) };
+    }
+    const sliderPos = (i, n) => `calc(8px + (100% - 16px) * ${n > 1 ? (i / (n - 1)).toFixed(5) : 0})`;
+
+    // Labels under the slider: the date at the first frame of each day, and for hourly MSM also 6/12/18時.
+    // Labels that would overlap are dropped (dates first kept, then 12時, then 6/18時).
     function buildDayTicks(frames) {
       dayTicks.innerHTML = "";
-      frames.forEach((f, idx) => {
-        if (f.lead_hours % 24 === 0) {
-          const sp = document.createElement("span");
-          const days = f.lead_hours / 24;
-          sp.textContent = days === 0 ? "初期" : `+${days}日`;
-          sp.title = f.valid_jst;
-          sp.addEventListener("click", () => {
-            stopPlay();
-            setFrame(idx);
-          });
-          dayTicks.appendChild(sp);
+      const n = frames.length;
+      const extMark = document.getElementById("extMark");
+      const extIdx = frames.findIndex((f) => f.ext);
+      if (extIdx > 0) {
+        extMark.style.left = `calc(8px + (100% - 16px) * ${((extIdx - 0.5) / (n - 1)).toFixed(5)})`;
+        extMark.title = "ここから先は前の 00Z/12Z の回でつないでいます";
+        extMark.classList.remove("hidden");
+      } else {
+        extMark.classList.add("hidden");
+      }
+      if (!n) return;
+      const hourly = getActiveStepHours() < 6;
+      const cands = [];
+      let prevKey = null;
+      frames.forEach((f, i) => {
+        const p = jstParts(f.valid_iso);
+        if (p.key !== prevKey && !(prevKey === null && p.h > 12)) {
+          // (a first frame late in the day gets no date: the next day's label would sit right next to it)
+          const full = !cands.some((c) => c.pri === 0) || p.D === 1;
+          const md = full ? `${p.M}/${p.D}` : `${p.D}`;
+          cands.push({ i, pri: 0, txt: `${md}(${p.wd})`, alt: full ? `${p.M}/${p.D}` : `${p.D}日` });
+        } else if (hourly && p.h % 6 === 0) {
+          cands.push({ i, pri: p.h === 12 ? 1 : 2, txt: `${p.h}時` });
         }
+        prevKey = p.key;
       });
+      const els = cands.map((c) => {
+        const sp = document.createElement("span");
+        sp.textContent = c.txt;
+        sp.title = frames[c.i].valid_jst;
+        if (c.pri === 0) sp.className = "d";
+        sp.style.left = sliderPos(c.i, n);
+        sp.addEventListener("click", () => { stopPlay(); setFrame(c.i); });
+        dayTicks.appendChild(sp);
+        return { c, sp };
+      });
+      const layout = (useAlt) => {
+        const box = dayTicks.getBoundingClientRect();
+        const taken = [];
+        let droppedDate = false;
+        const order = [...els].sort((a, b) => a.c.pri - b.c.pri || a.c.i - b.c.i);
+        for (const { c, sp } of order) {
+          sp.style.display = "";
+          if (useAlt && c.alt) sp.textContent = c.alt;
+          sp.style.transform = "translateX(-50%)";
+          let r = sp.getBoundingClientRect();
+          // keep the first / last labels inside the card
+          let shift = 0;
+          if (r.left < box.left - 4) shift = box.left - 4 - r.left;
+          if (r.right > box.right + 4) shift = box.right + 4 - r.right;
+          if (shift) {
+            sp.style.transform = `translateX(calc(-50% + ${shift}px))`;
+            r = { left: r.left + shift, right: r.right + shift };
+          }
+          if (taken.some((t) => r.left < t.right + 6 && t.left < r.right + 6)) {
+            sp.style.display = "none";
+            if (c.pri === 0) droppedDate = true;
+          } else {
+            taken.push(r);
+          }
+        }
+        return droppedDate;
+      };
+      if (layout(false)) layout(true);
     }
+    let tickTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(tickTimer);
+      tickTimer = setTimeout(() => { if (manifest) buildDayTicks(getActiveFrames()); }, 150);
+    });
 
     // Preload the frames of the current view (starting at the shown frame), a few at a time.
     // At home every view is preloaded; outside only the views that are opened, to save mobile data.
@@ -935,7 +1060,7 @@
         // Hours from now (the frame nearest to now is "現在"); the hours from the initial time follow in small type
         const rel = Math.round((Date.parse(f.valid_iso || "") - Date.now()) / 3600000);
         leadPill.textContent = target === nowIndex(frames) ? "現在" : `今から${rel > 0 ? "+" : ""}${rel}h`;
-        leadInit.textContent = ` (初期+${f.lead_hours}h)`;
+        leadInit.textContent = f.ext ? ` (前の回 ${String(f.run_reference_jst || "").replace(/^\d{4}\//, "").replace(/\s*JST\s*$/, "")} 初期)` : ` (初期+${f.lead_hours}h)`;
         for (const [imgEl, u, err] of results) {
           if (u) swapImage(imgEl, u);
           else if (err && err.message !== "no frame") showMsg("画像を読み込めませんでした: " + err.message, true);
@@ -1009,6 +1134,103 @@
         timerId = null;
       }
     }
+
+    // ---- Zoom around the user's location (Japan Detail only) ----------------
+    const ZOOM = 2.2;
+    const msmZoom = document.getElementById("msmZoom");
+    const zoomBtn = document.getElementById("zoomBtn");
+    const locPin = document.getElementById("locPin");
+    let zoomOn = ghStore.get("zoom") === "1";
+    let picking = false;
+    function savedLoc() {
+      try { return JSON.parse(ghStore.get("loc") || "null"); } catch (_) { return null; }
+    }
+    function mapBox() {
+      return manifest && manifest.msm && manifest.msm.map_box;
+    }
+    function applyZoom() {
+      const box = mapBox();
+      zoomBtn.classList.toggle("hidden", !box);
+      const loc = savedLoc();
+      if (!zoomOn || !box || !loc) {
+        msmZoom.style.transform = "";
+        locPin.classList.add("hidden");
+        zoomBtn.textContent = "📍 現在地付近";
+        return;
+      }
+      const [lo0, lo1, la0, la1] = box.extent;
+      if (loc.lon < lo0 || loc.lon > lo1 || loc.lat < la0 || loc.lat > la1) {
+        zoomOn = false;
+        showMsg("現在地が日本詳細の地図の範囲外のため、拡大できません。", false);
+        applyZoom();
+        return;
+      }
+      const fx = box.x0 + ((loc.lon - lo0) / (lo1 - lo0)) * (box.x1 - box.x0);
+      const fy = box.y0 + ((la1 - loc.lat) / (la1 - la0)) * (box.y1 - box.y0);
+      const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+      const tx = clamp(50 - ZOOM * fx * 100, 100 - 100 * ZOOM, 0);
+      const ty = clamp(50 - ZOOM * fy * 100, 100 - 100 * ZOOM, 0);
+      msmZoom.style.transform = `translate(${tx.toFixed(3)}%, ${ty.toFixed(3)}%) scale(${ZOOM})`;
+      locPin.style.left = (fx * 100).toFixed(3) + "%";
+      locPin.style.top = (fy * 100).toFixed(3) + "%";
+      locPin.style.transform = `translate(-50%, -50%) scale(${(1 / ZOOM).toFixed(3)})`;
+      locPin.classList.remove("hidden");
+      zoomBtn.textContent = "🗾 全体";
+    }
+    function zoomTo(loc) {
+      ghStore.set("loc", JSON.stringify(loc));
+      zoomOn = true;
+      ghStore.set("zoom", "1");
+      applyZoom();
+    }
+    function startPicking(reason) {
+      picking = true;
+      msmZoom.classList.add("picking");
+      zoomBtn.textContent = "📍 地図を押してください";
+      showMsg(reason + "地図の見たい場所を押すと、そこを中心に拡大します（次からはその場所を使います）。", false);
+    }
+    function locate(silent) {
+      if (!navigator.geolocation || !window.isSecureContext) {
+        if (!silent) {
+          if (savedLoc()) zoomTo(savedLoc());
+          else startPicking("この画面では現在地を取得できません（https のページでのみ使えます）。");
+        }
+        return;
+      }
+      if (!silent) zoomBtn.textContent = "⌛ 取得中…";
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          const loc = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) };
+          if (silent) { ghStore.set("loc", JSON.stringify(loc)); applyZoom(); } else zoomTo(loc);
+        },
+        (err) => {
+          if (silent) return;
+          if (savedLoc()) zoomTo(savedLoc());
+          else startPicking(`現在地を取得できませんでした（${err.message}）。`);
+        },
+        { timeout: 10000, maximumAge: 30 * 60 * 1000 }
+      );
+    }
+    zoomBtn.addEventListener("click", () => {
+      if (picking) { picking = false; msmZoom.classList.remove("picking"); showMsg(""); applyZoom(); return; }
+      if (zoomOn) { zoomOn = false; ghStore.set("zoom", "0"); applyZoom(); return; }
+      showMsg("");
+      locate(false);
+    });
+    msmZoom.addEventListener("click", (e) => {
+      const box = mapBox();
+      if (!picking || !box) return;
+      const r = msmImg.getBoundingClientRect();
+      const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+      const [lo0, lo1, la0, la1] = box.extent;
+      const lon = lo0 + ((fx - box.x0) / (box.x1 - box.x0)) * (lo1 - lo0);
+      const lat = la1 - ((fy - box.y0) / (box.y1 - box.y0)) * (la1 - la0);
+      if (lon < lo0 || lon > lo1 || lat < la0 || lat > la1) return;
+      picking = false;
+      msmZoom.classList.remove("picking");
+      showMsg("");
+      zoomTo({ lat: +lat.toFixed(3), lon: +lon.toFixed(3) });
+    });
 
     function setMode(mode, preserveTimestamp = true) {
       const prevFrames = getActiveFrames();
