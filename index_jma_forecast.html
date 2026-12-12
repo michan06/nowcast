@@ -335,13 +335,6 @@
     .pts-note { flex: 0 0 auto; font-size: 0.68rem; color: var(--muted); padding: 4px 12px calc(6px + env(safe-area-inset-bottom)); line-height: 1.5; border-top: 1px solid var(--panel-border); background: var(--panel); }
     @media (max-width: 640px) { #ptsTbl th, #ptsTbl td { padding: 3px 4px; } #ptsTbl .p0 { padding-left: 6px; } }
 
-    /* "New data" dialog */
-    .update-dlg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.55); padding: 16px; }
-    .update-dlg .box { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; padding: 16px 18px; max-width: 420px; width: 100%; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); color: var(--text); }
-    .update-dlg .box h2 { margin: 0 0 8px; font-size: 1.05rem; color: #e0f2fe; }
-    .update-dlg .box p { margin: 0 0 14px; font-size: 0.9rem; line-height: 1.5; color: #cbd5e1; }
-    .update-dlg .btns { display: flex; gap: 8px; justify-content: flex-end; }
-
     @media (max-width: 640px) {
       .long { display: none; }
       .short { display: inline; }
@@ -469,16 +462,7 @@
     </div>
   </section>
 
-  <div class="update-dlg hidden" id="updateDlg" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
-    <div class="box">
-      <h2 id="updateTitle">新しい予報データがあります</h2>
-      <p id="updateText"></p>
-      <div class="btns">
-        <button class="ctrl" id="updateNo">あとで</button>
-        <button class="ctrl primary" id="updateYes">更新する</button>
-      </div>
-    </div>
-  </div>
+
   <script>
     let manifest = null;
     let currentIdx = 0;
@@ -1460,10 +1444,6 @@
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range"))) return;
       if (!manifest || isPage(currentMode)) return;
-      if (!$("updateDlg").classList.contains("hidden")) {
-        if (e.key === "Escape") $("updateNo").click();
-        return;
-      }
       if (e.key === "Escape") { setLegend(false); return; }
       if (e.code === "Space") {
         e.preventDefault();
@@ -1486,25 +1466,20 @@
     if (window.ResizeObserver) new ResizeObserver(() => relayoutAll()).observe(hud);
 
     // ---- New data while the page is open ------------------------------------
-    const updateDlg = $("updateDlg");
+    // The manifest is checked every 10 minutes and when the page comes back into view.
+    // New data is not shown while the page is being used or played: it is switched in
+    // quietly once the page has not been touched for IDLE_MS (see below), and the maps
+    // then go to now.
     let pendingManifest = null;
-    let dismissedKey = "";
     const manifestKey = (m) => (m ? [m.generated_jst, m.reference_utc, m.msm && m.msm.reference_utc].join("|") : "");
     async function checkForUpdate() {
-      if (!manifest || document.hidden || pendingManifest) return;
+      if (!manifest || document.hidden) return;
       let m;
       try { m = await fetchManifestFrom(source); } catch (_) { return; }
       const k = manifestKey(m);
-      if (!k || k === manifestKey(manifest) || k === dismissedKey) return;
-      pendingManifest = m;
-      const parts = [];
-      if (m.msm && (!manifest.msm || m.msm.reference_utc !== manifest.msm.reference_utc)) parts.push(`日本詳細（MSM）: ${m.msm.reference_jst} 初期`);
-      if (m.reference_utc !== manifest.reference_utc) parts.push(`日本近辺・全球（GSM）: ${m.reference_jst} 初期`);
-      $("updateText").innerHTML =
-        (parts.length ? parts.map((t) => "・" + t).join("<br>") + "<br>" : "") +
-        `（${m.generated_jst} 更新）<br>表示を新しいデータに切り替えますか？`;
-      updateDlg.classList.remove("hidden");
-      $("updateYes").focus();
+      if (!k || k === manifestKey(manifest)) return;
+      pendingManifest = m; // the newest one wins
+      applyWhenIdle();
     }
     function applyNewManifest(m) {
       stopPlay();
@@ -1521,17 +1496,20 @@
       loadCommentary();
       loadPoints();
     }
-    $("updateYes").addEventListener("click", () => {
-      updateDlg.classList.add("hidden");
+    let updMsgTimer = 0;
+    function applyWhenIdle() {
+      if (!pendingManifest || isPlaying || document.hidden || Date.now() - lastUse < IDLE_MS) return false;
       const m = pendingManifest;
       pendingManifest = null;
-      if (m) applyNewManifest(m);
-    });
-    $("updateNo").addEventListener("click", () => {
-      updateDlg.classList.add("hidden");
-      dismissedKey = manifestKey(pendingManifest);
-      pendingManifest = null;
-    });
+      applyNewManifest(m);
+      const short = (t) => String(t || "").replace(/^\d{4}\//, "").replace(/\s*JST$/, "");
+      const run = m.msm && m.msm.reference_jst ? `MSM ${short(m.msm.reference_jst)} 初期` : `GSM ${short(m.reference_jst)} 初期`;
+      const text = `新しい予報データに切り替えました（${run}）`;
+      showMsg(text);
+      clearTimeout(updMsgTimer);
+      updMsgTimer = setTimeout(() => { if (msgBox.textContent === text) showMsg(""); }, 10000);
+      return true;
+    }
     setInterval(checkForUpdate, 10 * 60 * 1000);
 
     // ---- Back to "now" when the page has not been touched for a while ---------------------
@@ -1545,7 +1523,7 @@
     for (const ev of ["pointerdown", "keydown", "wheel", "touchstart", "input"]) window.addEventListener(ev, markUse, { capture: true, passive: true });
     document.addEventListener("scroll", markUse, { capture: true, passive: true });
     function backToNow() {
-      if (!manifest || isPlaying || !updateDlg.classList.contains("hidden")) return;
+      if (!manifest || isPlaying) return;
       if (isPage(currentMode)) {
         // the map tab shown on return starts at now
         const frames = lastMapMode === "msm" && hasMsmData() ? manifest.msm.frames : manifest.frames || [];
@@ -1558,13 +1536,16 @@
     }
     setInterval(() => {
       if (isPlaying) markUse();
-      else if (!document.hidden && Date.now() - lastUse >= IDLE_MS) backToNow();
+      else if (!document.hidden && Date.now() - lastUse >= IDLE_MS) { applyWhenIdle(); backToNow(); }
     }, 60 * 1000);
-    document.addEventListener("visibilitychange", () => {
+    document.addEventListener("visibilitychange", async () => {
       if (document.hidden) return;
-      checkForUpdate();
-      // back from a switched-off screen or another tab: the time away counts as not used
-      if (!isPlaying && Date.now() - lastUse >= IDLE_MS) backToNow();
+      // back from a switched-off screen or another tab: the time away counts as not used,
+      // so new data (if any) is switched in at once
+      const away = !isPlaying && Date.now() - lastUse >= IDLE_MS;
+      if (away) backToNow();
+      await checkForUpdate();
+      if (away && Date.now() - lastUse >= IDLE_MS) backToNow();
     });
 
     init();
