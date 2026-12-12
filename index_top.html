@@ -54,31 +54,74 @@
         integrity="sha384-cVKIPhGWiC2Al4u+LWgxfKTRIcfu0JTxR+EQDz/bgldoEyl4H0zUF0QKbrJ0EcQF"
         crossorigin="anonymous"></script>
     <script>
+        // more: true のボタンは「続き」の中に折りたたんでおく
         const urls = [
+            { label: "気象庁数値予報", url: "index_jma_forecast.html", target: "iw" },
             { label: "Amedas", url: "amedas.html", target: "iw" },
             { label: "気象庁予報", url: "http://192.168.10.22/index_jma_yoho.html", target: "iw" },
             { label: "TWELITE2", url: "http://192.168.10.22/index_twelite2.html", target: "iw" },
-            { label: "NETATMO", url: "http://192.168.10.22/index_netatmo.html", target: "iw" },
-            { label: "電力", url: "http://192.168.10.22/index.html", target: "iw" },
+            { label: "NETATMO", url: "http://192.168.10.22/index_netatmo.html", target: "iw", more: true },
+            { label: "電力", url: "http://192.168.10.22/index.html", target: "iw", more: true },
             { label: "温湿度(グラフ)", url: "http://192.168.10.22/index_mqtt_graph.html", target: "iw" },
-            { label: "温湿度(直近値)", url: "http://192.168.10.22/index_mqtt.html", target: "iw" },
+            { label: "温湿度(直近値)", url: "http://192.168.10.22/index_mqtt.html", target: "iw", more: true },
             { label: "東京大気", url: "http://192.168.10.22/index_taiki.html", target: "iw" },
             { label: "気象庁", url: "https://www.jma.go.jp/bosai/forecast/#area_type=offices&area_code=130000", target: "_blank" },
             { label: "気象協会", url: "https://tenki.jp/forecast/3/15/4510/12227/1hour.html", target: "_blank" },
-            { label: "WeatherNews", url: "https://weathernews.jp/onebox/35.6777222222222/139.770527777778/q=%E6%9D%B1%E4%BA%AC&v=f02d60103eebddd4b43e66485464fc491ef1c14596ce3f73dcdd050eaf83551e&lang=ja", target: "iw" },
+            { label: "WeatherNews", url: "https://weathernews.jp/onebox/35.6777222222222/139.770527777778/q=%E6%9D%B1%E4%BA%AC&v=f02d60103eebddd4b43e66485464fc491ef1c14596ce3f73dcdd050eaf83551e&lang=ja", target: "iw", more: true },
             { label: "ナウキャスト", url: "https://michan06.github.io/nowcast/index_nowcast.html", target: "iw" },
         ];
 
         const parent = document.getElementById('parent');
 
-        urls.forEach(url => {
+        function makeButton(url) {
             const button = document.createElement("a");
             button.setAttribute("type", "button");
             button.setAttribute("target", url.target);
             button.setAttribute("href", url.url);
             button.classList.add("btn", "btn-outline-primary", "btn-lg");
             button.innerHTML = url.label;
-            parent.append(button);
+            return button;
+        }
+
+        // ふだん出しておくボタン
+        urls.filter(url => !url.more).forEach(url => parent.append(makeButton(url)));
+
+        // 「続き」ボタンと、その中に折りたたむボタン
+        const moreBox = document.createElement("span");
+        moreBox.style.display = "none";
+        urls.filter(url => url.more).forEach(url => moreBox.append(makeButton(url)));
+
+        const moreToggle = document.createElement("button");
+        moreToggle.type = "button";
+        moreToggle.classList.add("btn", "btn-outline-secondary", "btn-lg");
+        moreToggle.textContent = "続き ▸";
+        moreToggle.setAttribute("aria-expanded", "false");
+        moreToggle.addEventListener("click", () => {
+            const open = moreBox.style.display === "none";
+            moreBox.style.display = open ? "" : "none";
+            moreToggle.textContent = open ? "閉じる ◂" : "続き ▸";
+            moreToggle.setAttribute("aria-expanded", String(open));
+        });
+        parent.append(moreToggle, moreBox);
+
+        // ローカルアドレス（http://192.168.x.x）の項目は、つながらない環境（外出先など）では隠す
+        // 最初は表示しておき、接続を試して失敗・時間切れのときだけ隠す（自宅では待たずに使える）
+        const LOCAL_RE = /^http:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?\//;
+        const localOrigins = [...new Set(urls.map(u => (u.url.match(LOCAL_RE) || [])[0]).filter(Boolean))];
+        localOrigins.forEach(async origin => {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3000);
+            let ok = false;
+            try {
+                // no-cors なので中身は読めないが、つながれば成功、つながらなければ失敗になる
+                await fetch(origin, { mode: "no-cors", cache: "no-store", signal: ctrl.signal });
+                ok = true;
+            } catch (e) { /* つながらない */ }
+            clearTimeout(timer);
+            if (ok) return;
+            parent.querySelectorAll("a").forEach(a => {
+                if (a.getAttribute("href").startsWith(origin)) a.style.display = "none";
+            });
         });
 
         // <a type="button" class="btn btn-primary" href="https://www.jma.go.jp/bosai/wdist/timeseries.html#area_type=offices&area_code=130000" target="iw">Primary</a>
