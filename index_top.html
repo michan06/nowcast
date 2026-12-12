@@ -114,26 +114,6 @@
         });
         parent.append(moreToggle, moreBox);
 
-        // ローカルアドレス（http://192.168.x.x）の項目は、つながらない環境（外出先など）では隠す
-        // 最初は表示しておき、接続を試して失敗・時間切れのときだけ隠す（自宅では待たずに使える）
-        const LOCAL_RE = /^http:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?\//;
-        const localOrigins = [...new Set(urls.map(u => (u.url.match(LOCAL_RE) || [])[0]).filter(Boolean))];
-        localOrigins.forEach(async origin => {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 3000);
-            let ok = false;
-            try {
-                // no-cors なので中身は読めないが、つながれば成功、つながらなければ失敗になる
-                await fetch(origin, { mode: "no-cors", cache: "no-store", signal: ctrl.signal });
-                ok = true;
-            } catch (e) { /* つながらない */ }
-            clearTimeout(timer);
-            if (ok) return;
-            parent.querySelectorAll("a").forEach(a => {
-                if (a.getAttribute("href").startsWith(origin)) a.style.display = "none";
-            });
-        });
-
         // <a type="button" class="btn btn-primary" href="https://www.jma.go.jp/bosai/wdist/timeseries.html#area_type=offices&area_code=130000" target="iw">Primary</a>
 
         const iw = document.getElementById('iw');
