@@ -1533,7 +1533,39 @@
       pendingManifest = null;
     });
     setInterval(checkForUpdate, 10 * 60 * 1000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
+
+    // ---- Back to "now" when the page has not been touched for a while ---------------------
+    // Any touch, click, wheel, key, scroll or slider move counts as use (and so does playing).
+    // After IDLE_MS without use, the maps go to the frame nearest to now and the point table
+    // scrolls to the current hour; this is checked every minute and when the page comes back.
+    // The zoom and the open tab are kept.
+    const IDLE_MS = 5 * 60 * 1000;
+    let lastUse = Date.now();
+    const markUse = () => { lastUse = Date.now(); };
+    for (const ev of ["pointerdown", "keydown", "wheel", "touchstart", "input"]) window.addEventListener(ev, markUse, { capture: true, passive: true });
+    document.addEventListener("scroll", markUse, { capture: true, passive: true });
+    function backToNow() {
+      if (!manifest || isPlaying || !updateDlg.classList.contains("hidden")) return;
+      if (isPage(currentMode)) {
+        // the map tab shown on return starts at now
+        const frames = lastMapMode === "msm" && hasMsmData() ? manifest.msm.frames : manifest.frames || [];
+        currentIdx = nowIndex(frames);
+        if (currentMode === "points") renderPoints(); // moves the "now" row and scrolls to it
+      } else {
+        updateNowMark();
+        setFrame(nowIndex(getActiveFrames())); // also refreshes "現在" / "今から+Xh"
+      }
+    }
+    setInterval(() => {
+      if (isPlaying) markUse();
+      else if (!document.hidden && Date.now() - lastUse >= IDLE_MS) backToNow();
+    }, 60 * 1000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      checkForUpdate();
+      // back from a switched-off screen or another tab: the time away counts as not used
+      if (!isPlaying && Date.now() - lastUse >= IDLE_MS) backToNow();
+    });
 
     init();
   </script>
