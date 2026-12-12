@@ -309,6 +309,32 @@
     .notes-sec p { margin: 0; font-size: 0.88rem; color: #e2e8f0; white-space: pre-line; }
     .notes-caution { margin-top: 10px; font-size: 0.75rem; color: var(--muted); }
 
+    /* ---- Point table (its own tab): time down, places across ---- */
+    .pts { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .pts-head { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--panel-border); }
+    .pts-head .sub { display: flex; gap: 6px; }
+    .pts-meta { font-size: 0.74rem; color: var(--muted); }
+    .pts-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    #ptsTbl { border-collapse: separate; border-spacing: 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    #ptsTbl th, #ptsTbl td { padding: 3px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2a3c; }
+    #ptsTbl thead th { position: sticky; background: #172033; color: #e2e8f0; text-align: center; z-index: 2; }
+    #ptsTbl thead tr.r1 th { top: 0; height: 28px; font-size: 0.9rem; font-weight: 800; border-bottom: 1px solid #263248; }
+    #ptsTbl thead tr.r2 th { top: 28px; font-weight: 600; font-size: 0.74rem; border-bottom: 1px solid var(--panel-border); }
+    #ptsTbl thead th small { display: block; font-weight: 400; color: var(--muted); font-size: 0.66rem; }
+    #ptsTbl .t { position: sticky; left: 0; background: #131c2e; text-align: left; z-index: 1; min-width: 4.2em; }
+    #ptsTbl thead th.t { z-index: 3; }
+    #ptsTbl .p0 { border-left: 2px solid #64748b; }
+    #ptsTbl tr.day td { background: #0b3a5a; color: #e0f2fe; font-weight: 700; text-align: left; }
+    #ptsTbl tr.ext td.t::after { content: "＊"; color: #fbbf24; }
+    #ptsTbl tr.now td { box-shadow: inset 0 1px 0 #fb923c, inset 0 -1px 0 #fb923c; }
+    #ptsTbl tr.now td.t { color: #fb923c; font-weight: 800; }
+    #ptsTbl td.na { color: #475569; }
+    #ptsTbl td.w { text-align: left; }
+    #ptsTbl td.w .ar { display: inline-block; width: 14px; text-align: center; font-weight: 700; }
+    #ptsTbl td.w .spd { display: inline-block; min-width: 2.6em; text-align: right; border-radius: 3px; padding: 0 3px; }
+    .pts-note { flex: 0 0 auto; font-size: 0.68rem; color: var(--muted); padding: 4px 12px calc(6px + env(safe-area-inset-bottom)); line-height: 1.5; border-top: 1px solid var(--panel-border); background: var(--panel); }
+    @media (max-width: 640px) { #ptsTbl th, #ptsTbl td { padding: 3px 4px; } }
+
     /* "New data" dialog */
     .update-dlg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.55); padding: 16px; }
     .update-dlg .box { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 12px; padding: 16px 18px; max-width: 420px; width: 100%; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); color: var(--text); }
@@ -344,6 +370,7 @@
   <header>
     <h1>気象庁 MSM / GSM 予報ビューア</h1>
     <div class="mode-tabs" id="modeTabs">
+      <button class="tab-btn hidden" data-mode="points" id="pointsTabBtn">地点</button>
       <button class="tab-btn active" data-mode="msm" id="msmTabBtn"><span class="long">日本詳細 (MSM)</span><span class="short">日本詳細</span></button>
       <button class="tab-btn" data-mode="japan"><span class="long">日本近辺 (GSM)</span><span class="short">日本近辺</span></button>
       <button class="tab-btn" data-mode="global"><span class="long">全球 (GSM)</span><span class="short">全球</span></button>
@@ -413,6 +440,22 @@
       <div class="src-line" id="srcLine">出典: 気象庁 MSM / GSM（<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, CC BY 4.0）を加工して作成</div>
     </div>
   </div>
+
+  <section class="pts hidden" id="pointsView">
+    <div class="pts-head">
+      <div class="sub">
+        <button class="ctrl" data-ptab="major">主要都市</button>
+        <button class="ctrl" data-ptab="extra">指定場所</button>
+      </div>
+      <span class="pts-meta" id="ptsMeta"></span>
+    </div>
+    <div class="pts-scroll" id="ptsScroll"><table id="ptsTbl"></table></div>
+    <div class="pts-note">
+      各場所にいちばん近い MSM の格子点（約5km四方のマスの代表値）を1時間ごとに表示。日射量・降水量は「その時刻までの1時間」の値（各回の最初の時刻は －）。
+      風の矢印は風が吹いていく向き（北風なら下向き）、○はほぼ無風。＊はひとつ前の 00Z/12Z の回でつないだ時刻。場所の名前にマウスを乗せると位置が出ます。
+      出典: 気象庁 MSM（Open-Meteo, CC BY 4.0）を加工して作成。
+    </div>
+  </section>
 
   <section class="notes hidden" id="notesView">
     <div class="notes-inner">
@@ -518,7 +561,10 @@
     const validJst = $("validJst"), leadPill = $("leadPill"), leadInit = $("leadInit"), nowMark = $("nowMark");
     const modelPill = $("modelPill"), slider = $("frameSlider"), dayTicks = $("dayTicks");
     const playBtn = $("playBtn"), prevBtn = $("prevBtn"), nextBtn = $("nextBtn"), speedSelect = $("speedSelect");
-    const stage = $("stage"), panesEl = $("panes"), hud = $("hud"), notesView = $("notesView");
+    const stage = $("stage"), panesEl = $("panes"), hud = $("hud"), notesView = $("notesView"), pointsView = $("pointsView");
+    // tabs that show a page instead of the maps
+    const PAGE_VIEWS = { notes: notesView, points: pointsView };
+    const isPage = (m) => m in PAGE_VIEWS;
 
     async function fetchManifestFrom(src) {
       const url = (src === "local" ? "" : PUBLIC_BASE) + "manifest.json?t=" + Date.now();
@@ -550,6 +596,7 @@
       setMode(currentMode, false);
       if (mapBox()) locate(true); // start zoomed around the current location
       loadCommentary();
+      loadPoints();
     }
 
     // The frame whose valid time is closest to now
@@ -1254,19 +1301,20 @@
     function setMode(mode, preserveTimestamp = true) {
       stopPlay();
       document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
-      if (mode === "notes") {
+      if (isPage(mode)) {
         currentMode = mode;
         setLegend(false);
         stage.classList.add("hidden");
-        notesView.classList.remove("hidden");
+        for (const [k, el] of Object.entries(PAGE_VIEWS)) el.classList.toggle("hidden", k !== mode);
+        if (mode === "points") renderPoints();
         return;
       }
-      const prevFrames = currentMode === "notes" ? [] : getActiveFrames();
+      const prevFrames = isPage(currentMode) ? [] : getActiveFrames();
       const prevIso = preserveTimestamp && prevFrames[currentIdx] ? prevFrames[currentIdx].valid_iso : null;
-      const wasNotes = currentMode === "notes";
+      const wasNotes = isPage(currentMode);
       currentMode = mode;
       lastMapMode = mode;
-      notesView.classList.add("hidden");
+      for (const el of Object.values(PAGE_VIEWS)) el.classList.add("hidden");
       stage.classList.remove("hidden");
       panesEl.classList.toggle("dual", mode === "both");
       panes.msm.el.classList.toggle("hidden", mode !== "msm");
@@ -1312,6 +1360,92 @@
       $("notesCaution").textContent = commentary.caution || "";
     }
 
+    // ---- Point table (points.json, written by points_msm.py) -------------------------------
+    let points = null;
+    async function loadPoints() {
+      try {
+        const u = base() + "points.json?" + (source === "local" ? "t=" + Date.now() : "v=" + encodeURIComponent(versionOf()));
+        const r = await fetch(u, { cache: source === "local" ? "no-store" : "default" });
+        points = r.ok ? await r.json() : null;
+      } catch (_) { points = null; }
+      const ok = !!(points && points.points && points.points.length);
+      $("pointsTabBtn").classList.toggle("hidden", !ok);
+      if (!ok) { points = null; if (currentMode === "points") setMode(lastMapMode, false); return; }
+      if (currentMode === "points") renderPoints();
+    }
+    function windUV(u, v) {
+      if (u == null || v == null) return null;
+      const spd = Math.hypot(u, v);
+      const from = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
+      return { spd, to: (from + 180) % 360 };
+    }
+    function ptTempColor(t) {
+      const stops = [[-10, [49, 54, 149]], [0, [116, 173, 209]], [10, [224, 243, 248]], [20, [254, 224, 144]], [28, [244, 109, 67]], [35, [165, 0, 38]]];
+      const x = Math.min(35, Math.max(-10, t));
+      for (let k = 0; k < stops.length - 1; k++) {
+        const [a, ca] = stops[k], [b, cb] = stops[k + 1];
+        if (x <= b) { const w = (x - a) / (b - a); const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * w)); const lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; return [`rgb(${c})`, lum > 0.6 ? "#111827" : "#fff"]; }
+      }
+    }
+    const ptPrecipColor = (r) => r < 0.5 ? null : r < 1 ? ["#a0d2ff", "#0f172a"] : r < 5 ? ["#2196f3", "#fff"] : r < 10 ? ["#1d4ed8", "#fff"] : r < 20 ? ["#fde047", "#111"] : r < 30 ? ["#fb923c", "#111"] : ["#dc2626", "#fff"];
+    const ptRhColor = (h) => h < 40 ? ["#a14a0b", "#fff"] : h < 60 ? ["#64748b", "#fff"] : h < 80 ? ["#2563eb", "#fff"] : ["#1e3a8a", "#fff"];
+    const ptWindColor = (s) => s <= 2 ? null : s <= 5 ? ["#fde047", "#111"] : s <= 8 ? ["#fb923c", "#111"] : ["#dc2626", "#fff"];
+    const ptSunColor = (s) => s < 1 ? null : [`rgba(250, 204, 21, ${Math.min(0.85, 0.15 + s / 900)})`, s > 350 ? "#111" : "#f8fafc"];
+    const ptCell = (txt, col, cls = "") => col ? `<td class="${cls}" style="background:${col[0]};color:${col[1]}">${txt}</td>` : `<td class="${cls}">${txt}</td>`;
+    const ptNa = (cls = "") => `<td class="na ${cls}">－</td>`;
+    // columns of one place, in this order
+    const PT_COLS = [
+      { h: "気温", u: "℃", td: (v, i, t, c) => { const x = v.temperature_2m[i]; return x == null ? ptNa(c) : ptCell(x.toFixed(1), ptTempColor(x), c); } },
+      { h: "日射量", u: "W/m²", td: (v, i, t, c) => { const x = t.first ? null : v.shortwave_radiation[i]; return x == null ? ptNa(c) : ptCell(Math.round(x), ptSunColor(x), c); } },
+      { h: "湿度", u: "%", td: (v, i, t, c) => { const x = v.relative_humidity_2m[i]; return x == null ? ptNa(c) : ptCell(Math.round(x), ptRhColor(x), c); } },
+      { h: "降水量", u: "mm/1h", td: (v, i, t, c) => { const x = t.first ? null : v.precipitation[i]; return x == null ? ptNa(c) : ptCell(x.toFixed(1), ptPrecipColor(x), c); } },
+      { h: "風", u: "m/s", td: (v, i, t, c) => {
+          const w = windUV(v.wind_u_component_10m[i], v.wind_v_component_10m[i]);
+          if (!w) return ptNa(c);
+          const col = ptWindColor(w.spd);
+          const spd = `<span class="spd"${col ? ` style="background:${col[0]};color:${col[1]}"` : ""}>${w.spd.toFixed(1)}</span>`;
+          const ar = w.spd < 0.3 ? '<span class="ar">○</span>' : `<span class="ar" style="transform:rotate(${w.to.toFixed(0)}deg)">↑</span>`;
+          return `<td class="w ${c}">${ar}${spd}</td>`;
+        } },
+    ];
+    let ptTab = store.get("ptab") === "major" ? "major" : "extra";
+    document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { ptTab = b.dataset.ptab; store.set("ptab", ptTab); $("ptsScroll").scrollLeft = 0; renderPoints(); }));
+    function renderPoints() {
+      if (!points) return;
+      const D = points;
+      $("ptsMeta").textContent = `MSM ${D.run_jst} 初期` + (D.ext_run_jst ? `（＊は ${D.ext_run_jst} 初期の回）` : "") + ` ・ ${D.times.length}時間分`;
+      document.querySelectorAll("[data-ptab]").forEach((b) => b.classList.toggle("primary", b.dataset.ptab === ptTab));
+      const pts = D.points.filter((p) => (ptTab === "major") === (p.group === "主要都市"));
+      const title = (p) => {
+        const same = D.points.filter((q) => q !== p && q.cell.i === p.cell.i && q.cell.j === p.cell.j).map((q) => q.name);
+        return `${p.note || p.name}: 北緯 ${p.lat.toFixed(3)}° 東経 ${p.lon.toFixed(3)}°（MSM マスの中心 北緯 ${p.cell.lat}° 東経 ${p.cell.lon}°）` + (same.length ? ` ／ 同じマス: ${same.join("・")}` : "");
+      };
+      let nowI = -1, bd = 3600000;
+      D.times.forEach((t, i) => { const d = Math.abs(Date.parse(t.iso) - Date.now()); if (d < bd) { bd = d; nowI = i; } });
+      let h = `<thead><tr class="r1"><th class="t">日時</th>` +
+        pts.map((p) => `<th class="p0" colspan="${PT_COLS.length}" title="${title(p)}">${p.name}</th>`).join("") +
+        `</tr><tr class="r2"><th class="t"></th>` +
+        pts.map(() => PT_COLS.map((c, k) => `<th class="${k === 0 ? "p0" : ""}">${c.h}<small>${c.u}</small></th>`).join("")).join("") + "</tr></thead><tbody>";
+      let prev = null;
+      D.times.forEach((t, i) => {
+        const j = jstParts(t.iso);
+        if (j.key !== prev) {
+          h += `<tr class="day"><td class="t">${j.M}/${j.D}(${j.wd})</td><td colspan="${pts.length * PT_COLS.length}"></td></tr>`;
+          prev = j.key;
+        }
+        h += `<tr class="${t.ext ? "ext" : ""}${i === nowI ? " now" : ""}"><td class="t">${String(j.h).padStart(2, "0")}:00</td>` +
+          pts.map((p) => PT_COLS.map((c, k) => c.td(p.v, i, t, k === 0 ? "p0" : "")).join("")).join("") + "</tr>";
+      });
+      const sc = $("ptsScroll");
+      const keepX = sc.scrollLeft;
+      $("ptsTbl").innerHTML = h + "</tbody>";
+      // scroll so that the hour nearest to now is just below the headers
+      const nowRow = $("ptsTbl").querySelector("tr.now");
+      const head = $("ptsTbl").querySelector("thead");
+      sc.scrollTop = nowRow ? Math.max(0, nowRow.offsetTop - head.offsetHeight - 30) : 0;
+      sc.scrollLeft = keepX;
+    }
+
     // ---- Controls -------------------------------------------------------------------
     const dayJump = () => Math.max(1, Math.round(24 / getActiveStepHours()));
     playBtn.addEventListener("click", () => (isPlaying ? stopPlay() : startPlay()));
@@ -1325,7 +1459,7 @@
 
     window.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range"))) return;
-      if (!manifest || currentMode === "notes") return;
+      if (!manifest || isPage(currentMode)) return;
       if (!$("updateDlg").classList.contains("hidden")) {
         if (e.key === "Escape") $("updateNo").click();
         return;
@@ -1346,7 +1480,7 @@
     window.addEventListener("resize", () => {
       relayoutAll();
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { if (manifest && currentMode !== "notes") buildDayTicks(getActiveFrames()); }, 150);
+      resizeTimer = setTimeout(() => { if (manifest && !isPage(currentMode)) buildDayTicks(getActiveFrames()); }, 150);
     });
     // the controls' height can change (e.g. the ticks wrap): keep the maps above them
     if (window.ResizeObserver) new ResizeObserver(() => relayoutAll()).observe(hud);
@@ -1382,9 +1516,10 @@
       $("msmTabBtn").classList.toggle("hidden", !hasMsmData());
       let mode = currentMode;
       if (!hasMsmData() && mode === "msm") mode = "japan";
-      if (mode === "notes") { currentMode = lastMapMode; setMode(lastMapMode, false); setMode("notes"); }
+      if (isPage(mode)) { currentMode = lastMapMode; setMode(lastMapMode, false); setMode(mode); }
       else setMode(mode, false);
       loadCommentary();
+      loadPoints();
     }
     $("updateYes").addEventListener("click", () => {
       updateDlg.classList.add("hidden");
