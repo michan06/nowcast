@@ -135,15 +135,15 @@
       color: #e2e8f0;
       border: 1px solid #64748b;
       border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 0.82rem;
+      padding: 5px 12px;
+      font-size: 0.98rem;
       font-weight: 700;
       cursor: pointer;
     }
     .map-btn:hover { background: rgba(51, 65, 85, 0.95); }
     .map-btn.left { right: auto; left: 8px; }
     .map-btn.off { opacity: 0.6; text-decoration: line-through; }
-    .panes.dual .map-btn { top: 36px; }
+    .panes.dual .map-btn { top: 42px; }
     .panes.dual .map-btn.left { top: 8px; }
 
     /* City badges drawn over the Japan Detail map: [temperature | humidity | wind] with the name below */
@@ -156,16 +156,16 @@
       border-radius: 8px;
       overflow: hidden;
       font-weight: 800;
-      font-size: 17px;
+      font-size: 20.4px;
       line-height: 1;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     }
-    .cb .pill > span { display: flex; align-items: center; justify-content: center; height: 26px; min-width: 23px; padding: 0 4px; }
+    .cb .pill > span { display: flex; align-items: center; justify-content: center; height: 31px; min-width: 28px; padding: 0 5px; }
     .cb .pill .w { background: #0b1220; gap: 2px; padding: 0 5px; }
-    .cb .pill .w svg { width: 18px; height: 18px; display: block; }
+    .cb .pill .w svg { width: 22px; height: 22px; display: block; }
     .cb .nm {
       margin-top: 1px;
-      font-size: 14px;
+      font-size: 16.8px;
       font-weight: 700;
       color: #fff;
       line-height: 1.1;
@@ -205,8 +205,8 @@
     }
     .status-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .valid-badge { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; flex: 1 1 auto; overflow: hidden; }
-    #validJst { font-size: 1.5rem; font-weight: 800; color: #f0f9ff; letter-spacing: 0.01em; }
-    #validJst small { font-size: 0.8rem; font-weight: 700; color: #bae6fd; margin-right: 4px; }
+    #validJst { font-size: 1.85rem; font-weight: 800; color: #f0f9ff; letter-spacing: 0.01em; }
+    #validJst small { font-size: 0.95rem; font-weight: 700; color: #bae6fd; margin-right: 4px; }
     .lead-pill { background: var(--badge-bg); color: #fff; padding: 2px 9px; border-radius: 999px; font-size: 0.86rem; font-weight: 700; }
     .model-pill { color: #a7f3d0; font-size: 0.78rem; font-weight: 600; }
     .model-pill.gsm-only { color: #cbd5e1; }
@@ -315,25 +315,25 @@
     .pts-head .sub { display: flex; gap: 6px; }
     .pts-meta { font-size: 0.74rem; color: var(--muted); }
     .pts-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
-    #ptsTbl { border-collapse: separate; border-spacing: 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+    #ptsTbl { border-collapse: separate; border-spacing: 0; font-size: 1.07rem; font-variant-numeric: tabular-nums; }
     #ptsTbl th, #ptsTbl td { padding: 3px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid #1f2a3c; }
     #ptsTbl thead th { position: sticky; background: #172033; color: #e2e8f0; text-align: center; z-index: 2; }
-    #ptsTbl thead tr.r1 th { top: 0; height: 28px; font-size: 0.9rem; font-weight: 800; border-bottom: 1px solid #263248; }
-    #ptsTbl thead tr.r2 th { top: 28px; font-weight: 600; font-size: 0.74rem; border-bottom: 1px solid var(--panel-border); }
-    #ptsTbl thead th small { display: block; font-weight: 400; color: var(--muted); font-size: 0.66rem; }
+    #ptsTbl thead tr.r1 th { top: 0; height: 36px; font-size: 1.17rem; font-weight: 800; border-bottom: 1px solid #263248; }
+    #ptsTbl thead tr.r2 th { top: 36px; font-weight: 600; font-size: 0.96rem; border-bottom: 1px solid var(--panel-border); }
+    #ptsTbl thead th small { display: block; font-weight: 400; color: var(--muted); font-size: 0.86rem; }
     #ptsTbl .t { position: sticky; left: 0; background: #131c2e; text-align: left; z-index: 1; min-width: 4.2em; }
     #ptsTbl thead th.t { z-index: 3; }
-    #ptsTbl .p0 { border-left: 2px solid #64748b; }
+    #ptsTbl .p0 { border-left: 4px solid #94a3b8; padding-left: 9px; }
     #ptsTbl tr.day td { background: #0b3a5a; color: #e0f2fe; font-weight: 700; text-align: left; }
     #ptsTbl tr.ext td.t::after { content: "＊"; color: #fbbf24; }
     #ptsTbl tr.now td { box-shadow: inset 0 1px 0 #fb923c, inset 0 -1px 0 #fb923c; }
     #ptsTbl tr.now td.t { color: #fb923c; font-weight: 800; }
     #ptsTbl td.na { color: #475569; }
     #ptsTbl td.w { text-align: left; }
-    #ptsTbl td.w .ar { display: inline-block; width: 14px; text-align: center; font-weight: 700; }
+    #ptsTbl td.w .ar { display: inline-block; width: 18px; text-align: center; font-weight: 700; }
     #ptsTbl td.w .spd { display: inline-block; min-width: 2.6em; text-align: right; border-radius: 3px; padding: 0 3px; }
     .pts-note { flex: 0 0 auto; font-size: 0.68rem; color: var(--muted); padding: 4px 12px calc(6px + env(safe-area-inset-bottom)); line-height: 1.5; border-top: 1px solid var(--panel-border); background: var(--panel); }
-    @media (max-width: 640px) { #ptsTbl th, #ptsTbl td { padding: 3px 4px; } }
+    @media (max-width: 640px) { #ptsTbl th, #ptsTbl td { padding: 3px 4px; } #ptsTbl .p0 { padding-left: 6px; } }
 
     /* "New data" dialog */
     .update-dlg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.55); padding: 16px; }
@@ -350,7 +350,7 @@
       .mode-tabs { gap: 4px; width: 100%; }
       .tab-btn { padding: 5px 8px; font-size: 0.8rem; flex: 1 0 auto; }
       .hud { padding: 5px 8px calc(3px + env(safe-area-inset-bottom)); }
-      #validJst { font-size: 1.3rem; }
+      #validJst { font-size: 1.6rem; }
       .model-pill { display: none; }
       .lead-pill { padding: 2px 7px; font-size: 0.8rem; }
       .transport-btns { gap: 3px; }
@@ -358,11 +358,11 @@
       button.ctrl { padding: 5px 6px; font-size: 0.8rem; }
       select { padding: 4px 2px; }
       button.ctrl.primary { min-width: 0; }
-      .cb .pill { font-size: 15.5px; }
-      .cb .pill > span { height: 23px; min-width: 20px; padding: 0 3px; }
-      .cb .pill .w svg { width: 16px; height: 16px; }
-      .cb .nm { font-size: 13px; }
-      .map-btn { padding: 4px 9px; font-size: 0.78rem; }
+      .cb .pill { font-size: 18.6px; }
+      .cb .pill > span { height: 28px; min-width: 24px; padding: 0 4px; }
+      .cb .pill .w svg { width: 19px; height: 19px; }
+      .cb .nm { font-size: 15.6px; }
+      .map-btn { padding: 4px 10px; font-size: 0.94rem; }
     }
   </style>
 </head>
