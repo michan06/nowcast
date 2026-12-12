@@ -13,34 +13,44 @@
 
     <title>Top</title>
     <style>
+        /* 上のボタン列は中身に合わせた高さ、残りをすべて iframe に使う（画面からはみ出さない） */
+        html, body { height: 100%; }
         body {
             height: 100vh;
-            width: 100vw;
+            height: 100dvh; /* スマホのアドレスバーを除いた、実際に見えている高さ */
             margin: 0px;
             padding: 0px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
         }
 
+        #topBar { flex: 0 0 auto; }
+        #frameBox { flex: 1 1 auto; min-height: 0; }
+
         #iw {
+            display: block;
             margin: 0px;
             padding: 0px;
-            height: 90vh;
+            border: 0;
+            height: 100%;
             width: 100%;
         }
     </style>
 </head>
 
 <body>
-    <div class="container-fluid  m-0 p-0" style="height:10vh;">
-        <div class="row">
+    <div class="container-fluid m-0 p-0" id="topBar">
+        <div class="row g-0">
             <div class="col" id="parent">
                 <!-- <a type="button" class="btn btn-secondary" href="http://192.168.10.22/index_twelite2.html" target="iw">Secondary</a>
             <a type="button" class="btn btn-success" href="http://192.168.10.22/index_mqtt_graph.html" target="iw">Success</a> -->
             </div>
         </div>
-        <div class="m-0 p-0">
-            <iframe id="iw" name="iw" class="m-0 p-0" title="" src="">
-            </iframe>
-        </div>
+    </div>
+    <div class="m-0 p-0" id="frameBox">
+        <iframe id="iw" name="iw" class="m-0 p-0" title="" src="">
+        </iframe>
     </div>
 
 
