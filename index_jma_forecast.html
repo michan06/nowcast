@@ -1853,7 +1853,7 @@
 
     let ptTab = store.get("ptab") === "major" ? "major" : "extra";
     // 表 (table) or グラフ (one chart per place)
-    let ptView = store.get("pview") === "graph" ? "graph" : "table";
+    let ptView = store.get("pview") === "table" ? "table" : "graph"; // グラフ unless 表 was chosen
     document.querySelectorAll("[data-pview]").forEach((b) => b.addEventListener("click", () => { ptView = b.dataset.pview; store.set("pview", ptView); $("ptsGraph").scrollTop = 0; renderPoints(); }));
     let ptgResize = 0, ptgW = window.innerWidth;
     window.addEventListener("resize", () => {
