@@ -334,6 +334,29 @@
     #ptsTbl td.w .spd { display: inline-block; min-width: 2.6em; text-align: right; border-radius: 3px; padding: 0 3px; }
     .pts-note { flex: 0 0 auto; font-size: 0.68rem; color: var(--muted); padding: 4px 12px calc(6px + env(safe-area-inset-bottom)); line-height: 1.5; border-top: 1px solid var(--panel-border); background: var(--panel); }
     @media (max-width: 640px) { #ptsTbl th, #ptsTbl td { padding: 3px 4px; } #ptsTbl .p0 { padding-left: 6px; } }
+    /* 地点 graphs */
+    .ptg { --surface: #111a2b; --grid: #1e293b; --axis: #3b4a63; --now: #fb923c; --text-2: #94a3b8; padding: 0 8px 12px; }
+    .ptg-chips { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 0; background: var(--bg, #0b1220); }
+    .ptg-chip { background: #172033; color: var(--text); border: 1px solid #334155; border-radius: 999px; padding: 4px 11px; font-size: 0.88rem; font-weight: 700; cursor: pointer; }
+    .ptg-chip:hover { background: #1e293b; }
+    .ptg-list { display: flex; flex-direction: column; gap: 10px; }
+    .ptg-card { background: var(--surface); border: 1px solid var(--panel-border); border-radius: 10px; padding: 6px 6px 4px; position: relative; }
+    .ptg-ttl { margin: 2px 4px 0; font-size: 1.25rem; font-weight: 800; color: #e0f2fe; }
+    .ptg svg { display: block; width: 100%; touch-action: pan-y; user-select: none; }
+    .ptg svg text { font-family: inherit; }
+    .ptg .ttl { font-size: 16px; font-weight: 800; fill: var(--text); }
+    .ptg .unit { font-size: 14px; font-weight: 600; fill: var(--text-2); }
+    .ptg .tick { font-size: 15px; fill: var(--text-2); font-variant-numeric: tabular-nums; }
+    .ptg .day { font-size: 15px; font-weight: 800; fill: #e0f2fe; }
+    .ptg .lab { font-size: 23px; font-weight: 800; fill: var(--text); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+    .ptg-tip { position: absolute; z-index: 4; pointer-events: none; background: rgba(15, 23, 42, 0.96); border: 1px solid #475569; border-radius: 8px; padding: 7px 10px; font-size: 1.02rem; line-height: 1.45; min-width: 9em; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+    .ptg-tip .h { font-weight: 800; color: #e0f2fe; margin-bottom: 2px; }
+    .ptg-tip .r { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+    .ptg-tip .r b { font-variant-numeric: tabular-nums; min-width: 3.4em; text-align: right; }
+    .ptg-tip .r .k { width: 12px; height: 2px; border-radius: 1px; flex: 0 0 auto; }
+    .ptg-tip .r span.n { color: var(--text-2); }
+    .ptg-tip .r .ar { display: inline-block; width: 1em; text-align: center; }
+    @media (max-width: 640px) { .ptg { padding: 0 4px 10px; } .ptg-chip { font-size: 0.82rem; padding: 3px 9px; } }
 
     @media (max-width: 640px) {
       .long { display: none; }
@@ -437,15 +460,20 @@
   <section class="pts hidden" id="pointsView">
     <div class="pts-head">
       <div class="sub">
+        <button class="ctrl" data-pview="table">表</button>
+        <button class="ctrl" data-pview="graph">グラフ</button>
+      </div>
+      <div class="sub">
         <button class="ctrl" data-ptab="major">主要都市</button>
         <button class="ctrl" data-ptab="extra">指定場所</button>
       </div>
       <span class="pts-meta" id="ptsMeta"></span>
     </div>
     <div class="pts-scroll" id="ptsScroll"><table id="ptsTbl"></table></div>
+    <div class="pts-scroll ptg hidden" id="ptsGraph"></div>
     <div class="pts-note">
       各場所にいちばん近い MSM の格子点（約5km四方のマスの代表値）を1時間ごとに表示。日射量・降水量は「その時刻までの1時間」の値（各回の最初の時刻は －）。
-      風の矢印は風が吹いていく向き（北風なら下向き）、○はほぼ無風。＊はひとつ前の 00Z/12Z の回でつないだ時刻。場所の名前にマウスを乗せると位置が出ます。
+      風の矢印は風が吹いていく向き（北風なら下向き）、○はほぼ無風。＊はひとつ前の 00Z/12Z の回でつないだ時刻。場所の名前にマウスを乗せると位置が出ます。グラフは触る（マウスを乗せる）と、その時刻の値がまとめて出ます。
       出典: 気象庁 MSM（Open-Meteo, CC BY 4.0）を加工して作成。
     </div>
   </section>
@@ -1392,14 +1420,459 @@
           return `<td class="w ${c}">${ar}${spd}</td>`;
         } },
     ];
+    // ---- 地点 graphs (まとめ): one chart per place --------------------------------------
+    // 気温 + 湿度 (lines, left / right scale) and 日射量 + 降水量 (bars, no scale: the daily
+    // peaks carry numbers) in one chart, wind arrows (size and colour = speed) right under it.
+    // Same drawing as output/points_graph.html (the draft page), kept in this module.
+    const PtGraph = (() => {
+      const SVGNS = "http://www.w3.org/2000/svg";
+      // categorical slots (validated on the dark surface #111a2b)
+      const SLOTS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+      let D = null;
+      // ---- the elements ---------------------------------------------------------------
+      // get(v, i, t) gives the value at hour i (null when missing). kind: line / bar / area.
+      const windSpd = (v, i) => { const u = v.wind_u_component_10m[i], w = v.wind_v_component_10m[i]; return u == null || w == null ? null : Math.hypot(u, w); };
+      const windTo = (v, i) => { const u = v.wind_u_component_10m[i], w = v.wind_v_component_10m[i]; return u == null || w == null ? null : (Math.atan2(u, w) * 180 / Math.PI + 360) % 360; };
+      const VARS = [
+        { key: "temp", name: "気温", unit: "℃", kind: "line", color: SLOTS[1], dec: 1, h: 150,
+          get: (v, i) => v.temperature_2m[i], range: (lo, hi) => [Math.floor(lo - 1), Math.ceil(hi + 2)] },
+        { key: "precip", name: "降水量", unit: "mm/1h", kind: "bar", color: SLOTS[0], dec: 1, h: 100,
+          get: (v, i, t) => (t.first ? null : v.precipitation[i]), range: (lo, hi) => [0, Math.max(2, Math.ceil(hi * 1.25))] },
+        { key: "sun", name: "日射量", unit: "W/m²", kind: "area", color: SLOTS[3], dec: 0, h: 100,
+          get: (v, i, t) => (t.first ? null : v.shortwave_radiation[i]), range: (lo, hi) => [0, Math.max(400, Math.ceil(hi / 100) * 100)] },
+        { key: "rh", name: "湿度", unit: "%", kind: "line", color: SLOTS[2], dec: 0, h: 100,
+          get: (v, i) => v.relative_humidity_2m[i], range: () => [0, 100] },
+        { key: "wind", name: "風", unit: "m/s", kind: "line", color: SLOTS[6], dec: 1, h: 120, arrows: true,
+          get: windSpd, range: (lo, hi) => [0, Math.max(5, Math.ceil(hi + 1))] },
+      ];
+
+      function jst(iso) {
+        const d = new Date(Date.parse(iso) + 9 * 3600000);
+        return { M: d.getUTCMonth() + 1, D: d.getUTCDate(), h: d.getUTCHours(), wd: "日月火水木金土"[d.getUTCDay()] };
+      }
+      const el = (tag, attrs = {}, parent) => {
+        const e = document.createElementNS(SVGNS, tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        if (parent) parent.appendChild(e);
+        return e;
+      };
+      const txt = (parent, x, y, s, cls, anchor = "start") => { const t = el("text", { x, y, class: cls, "text-anchor": anchor }, parent); t.textContent = s; return t; };
+      const fmt = (x, dec) => (x == null ? "－" : x.toFixed(dec));
+
+
+      // ---- drawing --------------------------------------------------------------------
+      // shared time axis: x of hour i
+      let geo = null;
+      function timeAxis(W, L, R) {
+        const n = D.times.length;
+        const pw = W - L - R;
+        return { n, L, R, W, x: (i) => L + (n > 1 ? (i / (n - 1)) * pw : 0), step: n > 1 ? pw / (n - 1) : pw };
+      }
+      function nowIndex() {
+        let best = -1, bd = Infinity;
+        D.times.forEach((t, i) => { const d = Math.abs(Date.parse(t.iso) - Date.now()); if (d < bd) { bd = d; best = i; } });
+        return bd <= 3600000 ? best : -1;
+      }
+      function niceTicks(lo, hi, count) {
+        const span = hi - lo, raw = span / count;
+        const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw;
+        const out = [];
+        for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+        return out;
+      }
+
+      // background of one panel: grid, day lines, hour ticks, the extension band and the "now" line
+      function panelFrame(g, ax, y0, h, yMap, ticks, dec) {
+        // carried-on hours (from the previous 00Z/12Z run)
+        const ext = D.times.map((t, i) => (t.ext ? i : -1)).filter((i) => i >= 0);
+        if (ext.length) {
+          const a = ax.x(ext[0]) - ax.step / 2, b = ax.x(ext[ext.length - 1]) + ax.step / 2;
+          el("rect", { x: Math.max(ax.L, a), y: y0, width: Math.min(ax.W - ax.R, b) - Math.max(ax.L, a), height: h, fill: "url(#extHatch)" }, g);
+        }
+        for (const v of ticks) {
+          const y = yMap(v);
+          el("line", { x1: ax.L, x2: ax.W - ax.R, y1: y, y2: y, stroke: "var(--grid)", "stroke-width": 1 }, g);
+          txt(g, ax.L - 5, y + 4, v.toFixed(dec), "tick", "end");
+        }
+        D.times.forEach((t, i) => {
+          const j = jst(t.iso);
+          // day boundaries: solid and thick; 12時: solid and thin; 6時 / 18時: dotted
+          if (j.h === 0) el("line", { x1: ax.x(i), x2: ax.x(i), y1: y0, y2: y0 + h, stroke: "#64748b", "stroke-width": 2.5 }, g);
+          else if (j.h === 12) el("line", { x1: ax.x(i), x2: ax.x(i), y1: y0, y2: y0 + h, stroke: "#475569", "stroke-width": 1 }, g);
+          else if (j.h % 6 === 0) el("line", { x1: ax.x(i), x2: ax.x(i), y1: y0, y2: y0 + h, stroke: "#475569", "stroke-width": 1, "stroke-dasharray": "2 4" }, g);
+        });
+        el("line", { x1: ax.L, x2: ax.W - ax.R, y1: y0 + h, y2: y0 + h, stroke: "var(--axis)", "stroke-width": 1 }, g);
+        const ni = nowIndex();
+        if (ni >= 0) el("line", { x1: ax.x(ni), x2: ax.x(ni), y1: y0, y2: y0 + h, stroke: "var(--now)", "stroke-width": 1.5, opacity: 0.9 }, g);
+      }
+
+      // the date / hour labels row
+      function timeLabels(g, ax, y) {
+        const minGap = 46;
+        let lastX = -1e9;
+        D.times.forEach((t, i) => {
+          const j = jst(t.iso);
+          const x = ax.x(i);
+          if (i === 0 && j.h !== 0) {
+            // the first (partial) day gets its date only when there is room before the next one
+            const next = D.times.findIndex((q) => jst(q.iso).h === 0);
+            if (next > 0 && ax.x(next) - x < 90) return;
+          }
+          if (j.h === 0 || i === 0) {
+            const s = `${j.M}/${j.D}(${j.wd})`;
+            txt(g, Math.max(x, ax.L) + 3, y, s, "day");
+            lastX = x + 82;
+          } else if (j.h % 6 === 0 && x > lastX && ax.W - ax.R - x > 12 && ax.step * 6 >= minGap) {
+            txt(g, x, y, `${j.h}時`, "tick", "middle");
+            lastX = x + 26;
+          }
+        });
+        const ni = nowIndex();
+        if (ni >= 0) {
+          const x = ax.x(ni);
+          el("rect", { x: x - 13, y: y + 5, width: 26, height: 19, rx: 4, fill: "var(--now)" }, g);
+          const t = txt(g, x, y + 20, "今", "tick", "middle"); t.setAttribute("style", "fill:#0f172a;font-weight:800");
+        }
+      }
+
+      // one series inside a panel
+      function drawSeries(g, ax, vr, vals, yMap, color, y0, h) {
+        if (vr.kind === "bar") {
+          const bw = Math.max(1.5, ax.step - 2); // 2px surface gap between bars
+          vals.forEach((v, i) => {
+            if (v == null || v <= 0) return;
+            const yT = yMap(v), x = ax.x(i) - bw / 2;
+            const hh = Math.max(1.5, y0 + h - yT);
+            const r = Math.min(4, bw / 2, hh);
+            // rounded data end at the top, square at the baseline
+            el("path", { d: `M${x},${y0 + h}V${y0 + h - hh + r}Q${x},${y0 + h - hh} ${x + r},${y0 + h - hh}H${x + bw - r}Q${x + bw},${y0 + h - hh} ${x + bw},${y0 + h - hh + r}V${y0 + h}Z`, fill: color }, g);
+          });
+          return;
+        }
+        // line / area, broken at missing values
+        let seg = [];
+        const segs = [];
+        vals.forEach((v, i) => { if (v == null) { if (seg.length) segs.push(seg); seg = []; } else seg.push([ax.x(i), yMap(v)]); });
+        if (seg.length) segs.push(seg);
+        for (const s of segs) {
+          const d = s.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("");
+          if (vr.kind === "area") el("path", { d: d + `L${s[s.length - 1][0].toFixed(1)},${y0 + h}L${s[0][0].toFixed(1)},${y0 + h}Z`, fill: color, opacity: 0.28 }, g);
+          el("path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+        }
+      }
+
+      // daily highest / lowest labels for one series (selective direct labels)
+      // daily highest / lowest labels for one series (selective direct labels).
+      // opt.placed: label boxes already drawn in this chart; a label that would overlap one is
+      // moved to the other side of its point, or left out when that overlaps too.
+      // opt.suffix: text after the number (e.g. "%").
+      function dailyLabels(g, ax, vr, vals, yMap, y0, h, which, opt = {}) {
+        const placed = opt.placed || [];
+        const suffix = opt.suffix || "";
+        const days = new Map();
+        D.times.forEach((t, i) => { const j = jst(t.iso); const k = `${j.M}/${j.D}`; if (!days.has(k)) days.set(k, []); days.get(k).push(i); });
+        const hits = (r) => placed.some((q) => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1);
+        const put = (i, above) => {
+          const s = fmt(vals[i], vr.dec) + suffix;
+          const cx = ax.x(i), cy = yMap(vals[i]);
+          const w = s.length * 13.5 + 6;
+          const tx = Math.min(ax.W - ax.R - w / 2, Math.max(ax.L + w / 2, cx)); // keep the number off the scales
+          const yA = Math.max(y0 + 21, cy - 8), yB = Math.min(y0 + h - 4, cy + 26);
+          const box = (y) => ({ x0: tx - w / 2, x1: tx + w / 2, y0: y - 20, y1: y + 3 });
+          let y = above ? yA : yB;
+          if (hits(box(y))) { y = above ? yB : yA; if (hits(box(y))) y = null; }
+          el("circle", { cx, cy, r: 4, fill: vr.color, stroke: "var(--surface)", "stroke-width": 2 }, g);
+          if (y == null) return;
+          placed.push(box(y));
+          txt(g, tx, y, s, "lab", "middle");
+        };
+        for (const idx of days.values()) {
+          const ok = idx.filter((i) => vals[i] != null);
+          if (ok.length < 6) continue;
+          let hi = ok[0], lo = ok[0];
+          for (const i of ok) { if (vals[i] > vals[hi]) hi = i; if (vals[i] < vals[lo]) lo = i; }
+          // a highest / lowest at the very edge of a day is only the slope into the next day: no label
+          const edge = (i) => (i === ok[0] && i !== 0) || (i === ok[ok.length - 1] && i !== D.times.length - 1);
+          if (edge(hi)) hi = -1;
+          if (edge(lo)) lo = -1;
+          if (which.includes("max") && hi >= 0 && vals[hi] > 0) put(hi, true);
+          if (which.includes("min") && lo >= 0 && lo !== hi) put(lo, false);
+        }
+      }
+
+      function defs(svg) {
+        const d = el("defs", {}, svg);
+        const p = el("pattern", { id: "extHatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, d);
+        el("rect", { width: 6, height: 6, fill: "rgba(251,191,36,0.05)" }, p);
+        el("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "rgba(251,191,36,0.16)", "stroke-width": 1.5 }, p);
+      }
+
+      // ---- まとめ: 気温 + 湿度 (lines) and 日射量 + 降水量 (bars) in one chart, 風 arrows below ----
+      // 気温 reads on the left scale and 湿度 on the right scale (0-100 %). The bars have no scale:
+      // their daily peak carries a number (and every value is in the tooltip). 日射量 stays pale in
+      // the background; 降水量 is drawn narrower in front of it so both show when they share an hour.
+      const windClass = (s) => s <= 2 ? "#94a3b8" : s <= 5 ? "#fde047" : s <= 8 ? "#fb923c" : "#ef4444";
+      // legend items in a row, wrapping to a new line at maxX; returns the number of lines used
+      function legendRow(g, x, y, items, maxX = Infinity) {
+        const x0 = x;
+        let lines = 1;
+        for (const it of items) {
+          const probe = txt(g, -999, -999, it.label, "tick");
+          const need = 21 + probe.getComputedTextLength() + 2;
+          probe.remove();
+          if (x > x0 && x + need > maxX) { x = x0; y += 24; lines++; }
+          if (it.kind === "rect") el("rect", { x, y: y - 8, width: 14, height: 12, rx: 2, fill: it.color, opacity: it.opacity || 1 }, g);
+          else el("line", { x1: x, x2: x + 16, y1: y - 2, y2: y - 2, stroke: it.color, "stroke-width": 3, "stroke-linecap": "round" }, g);
+          const t = txt(g, x + 21, y + 4, it.label, "tick");
+          t.setAttribute("style", "fill:var(--text);font-weight:700");
+          x += 21 + t.getComputedTextLength() + 14;
+        }
+        return lines;
+      }
+      function renderSummary(svg, W, p) {
+        const narrow = W < 500;
+        const ax = timeAxis(W, 46, 46);
+        defs(svg);
+        const g = el("g", {}, svg);
+        const TOP = 22;
+        timeLabels(g, ax, 15);
+        const V = Object.fromEntries(VARS.map((vr) => [vr.key, { vr, vals: D.times.map((t, i) => vr.get(p.v, i, t)) }]));
+        const panels = [];
+
+        // (1) 気温 / 湿度 / 日射量 / 降水量
+        const T = V.temp, RH = V.rh, SUN = V.sun, P = V.precip;
+        const legLines = legendRow(g, ax.L, TOP + 32, [
+          { kind: "line", color: T.vr.color, label: "気温（左）" },
+          { kind: "line", color: RH.vr.color, label: "湿度（右）" },
+          { kind: "rect", color: SUN.vr.color, opacity: 0.55, label: "日射量" },
+          { kind: "rect", color: P.vr.color, label: "降水量" },
+        ], W - 8);
+        const tOk = T.vals.filter((v) => v != null);
+        const [tlo, thi] = T.vr.range(Math.min(...tOk), Math.max(...tOk));
+        const ch = narrow ? 240 : 270, cy = TOP + 54 + (legLines - 1) * 24;
+        const tMap = (v) => cy + ch - ((v - tlo) / (thi - tlo)) * ch;
+        const hMap = (v) => cy + ch - (v / 100) * ch;
+        const sOk = SUN.vals.filter((v) => v != null);
+        const sMax = Math.max(500, Math.ceil(Math.max(0, ...sOk) / 100) * 100);
+        const sMap = (v) => cy + ch - (v / sMax) * ch * 0.85; // the bars stop below the top so the lines stay clear
+        panelFrame(g, ax, cy, ch, tMap, niceTicks(tlo, thi, 4), 0);
+        // right scale (湿度)
+        for (const v of [0, 50, 100]) txt(g, ax.W - ax.R + 5, hMap(v) + 5, `${v}`, "tick");
+        txt(g, ax.L - 5, cy - 8, "℃", "unit", "end");
+        txt(g, ax.W - ax.R + 5, cy - 8, "%", "unit");
+        // 日射量 bars (background)
+        const bw = Math.max(1.5, ax.step - 2);
+        SUN.vals.forEach((v, i) => {
+          if (v == null || v < 1) return;
+          const yT = sMap(v), x = ax.x(i) - bw / 2, hh = cy + ch - yT, r = Math.min(3, bw / 2, hh);
+          el("path", { d: `M${x},${cy + ch}V${yT + r}Q${x},${yT} ${x + r},${yT}H${x + bw - r}Q${x + bw},${yT} ${x + bw},${yT + r}V${cy + ch}Z`, fill: SUN.vr.color, opacity: 0.45 }, g);
+        });
+        // label boxes of this chart, so the numbers do not overlap; the wind arrows reach into the
+        // bottom of the chart, so that strip is taken from the start
+        const placed = [{ x0: 0, x1: W, y0: cy + ch - 6, y1: cy + ch + 60 }];
+        // 降水量 bars (in front, narrower); up to 60 % of the height so they stay below most of the lines
+        const pOk = P.vals.filter((v) => v != null);
+        const pMax = Math.max(2, Math.ceil(Math.max(0, ...pOk) * 1.25));
+        const pMap = (v) => cy + ch - (v / pMax) * ch * 0.6;
+        const pw = narrow ? Math.max(2, bw) : Math.max(1.5, bw * 0.6); // full width on a phone (the bars are thin there)
+        P.vals.forEach((v, i) => {
+          if (v == null || v <= 0) return;
+          const yT = Math.min(cy + ch - 1.5, pMap(v)), x = ax.x(i) - pw / 2, hh = cy + ch - yT, r = Math.min(3, pw / 2, hh);
+          el("path", { d: `M${x},${cy + ch}V${yT + r}Q${x},${yT} ${x + r},${yT}H${x + pw - r}Q${x + pw},${yT} ${x + pw},${yT + r}V${cy + ch}Z`, fill: P.vr.color, stroke: narrow ? "none" : "var(--surface)", "stroke-width": 1 }, g);
+        });
+
+        drawSeries(g, ax, RH.vr, RH.vals, hMap, RH.vr.color, cy, ch);
+        drawSeries(g, ax, T.vr, T.vals, tMap, T.vr.color, cy, ch);
+        // numbers: 気温 first, then 湿度, then the bar peaks (later ones give way when they would overlap)
+        dailyLabels(g, ax, T.vr, T.vals, tMap, cy, ch, ["max", "min"], { placed, suffix: "℃" });
+        dailyLabels(g, ax, RH.vr, RH.vals, hMap, cy, ch, ["max", "min"], { placed, suffix: "%" });
+        dailyLabels(g, ax, P.vr, P.vals, pMap, cy, ch, ["max"], { placed });
+        if (!narrow) dailyLabels(g, ax, SUN.vr, SUN.vals, sMap, cy, ch, ["max"], { placed }); // on a phone the peaks are in the tooltip
+        panels.push({ vr: T.vr, vals: T.vals, yMap: tMap }, { vr: RH.vr, vals: RH.vals, yMap: hMap }, { vr: P.vr, vals: P.vals, yMap: pMap });
+
+        // (2) 風: a band right under the chart; the arrows sit on its top edge, so the big ones reach
+        // a little into the chart above. Size and colour follow the speed.
+        const W0 = V.wind;
+        const every = [1, 2, 3, 4, 6].find((k) => ax.step * k >= 24) || 6; // arrows at least 24px apart
+        const wy = cy + ch, wh = 40; // no numbers: the speeds are in the tooltip
+        panelFrame(g, ax, wy, wh, () => wy + wh, [], 0);
+        txt(g, 8, wy + 21, "風", "ttl");
+        D.times.forEach((t, i) => {
+          if (jst(t.iso).h % every) return;
+          const sp = W0.vals[i], d = windTo(p.v, i);
+          if (sp == null) return;
+          const cx = ax.x(i), cyA = wy + 15;
+          if (sp < 0.3) { el("circle", { cx, cy: cyA, r: 5, fill: "none", stroke: "#94a3b8", "stroke-width": 2 }, g); }
+          else {
+            const k = narrow ? 1.2 + Math.min(sp, 12) / 12 * 1.2 : 1.3 + Math.min(sp, 12) / 12 * 1.7; // up to 3.0 (2.4 on a phone) at 12 m/s and more
+            el("path", { d: "M0,-7 L5,4 L0,1.5 L-5,4 Z", fill: windClass(sp), stroke: "#0b1220", "stroke-width": 0.8 / k,
+              transform: `translate(${cx.toFixed(1)},${cyA}) rotate(${d.toFixed(0)}) scale(${k.toFixed(2)})` }, g);
+          }
+        });
+        timeLabels(g, ax, wy + wh + 20);
+        // wind colour key, under the time labels
+        let kx = ax.L, ky = wy + wh + 64;
+        const keyT = txt(g, kx, ky + 3, "色＝風速", "tick"); kx += keyT.getComputedTextLength() + 8;
+        for (const [l, c] of [["〜2", "#94a3b8"], ["2〜5", "#fde047"], ["5〜8", "#fb923c"], ["8m/s〜", "#ef4444"]]) {
+          el("path", { d: "M0,-7 L5,4 L0,1.5 L-5,4 Z", fill: c, transform: `translate(${kx + 6},${ky}) scale(1.1)` }, g);
+          const t = txt(g, kx + 15, ky + 3, l, "tick"); kx += 15 + t.getComputedTextLength() + 10;
+        }
+
+        const H = ky + 16;
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.setAttribute("height", H);
+        geo = { ax, H, top: TOP, panels, tipRows: (i) => {
+          const t = D.times[i];
+          const rows = VARS.map((vr) => {
+            const v = vr.get(p.v, i, t);
+            let extra = "";
+            if (vr.key === "wind" && v != null) { const d = windTo(p.v, i); extra = v < 0.3 ? '<span class="ar">○</span>' : `<span class="ar" style="transform:rotate(${d.toFixed(0)}deg)">↑</span>`; }
+            return { color: vr.color, value: fmt(v, vr.dec), label: `${vr.name} ${vr.unit}`, extra };
+          });
+          return { head: p.name, rows };
+        } };
+      }
+
+      // ---- cards: one chart per place, each with its own crosshair and tooltip ----
+      let cards = [];
+      function makeCard(container, title) {
+        const card = document.createElement("div");
+        card.className = "ptg-card";
+        const h = document.createElement("h2"); h.className = "ptg-ttl"; h.textContent = title; card.appendChild(h);
+        const svg = document.createElementNS(SVGNS, "svg");
+        svg.setAttribute("tabindex", "0");
+        svg.setAttribute("aria-label", title + " 数値予報グラフ");
+        const tip = document.createElement("div");
+        tip.className = "ptg-tip hidden";
+        card.append(svg, tip);
+        container.appendChild(card);
+        const c = { card, svg, tip, geo: null, hoverI: -1 };
+        svg.addEventListener("pointermove", (e) => showAt(c, indexAt(c, e.clientX)));
+        svg.addEventListener("pointerdown", (e) => { cards.forEach((o) => o !== c && hide(o)); showAt(c, indexAt(c, e.clientX)); });
+        svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(c); });
+        svg.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            e.stopPropagation();
+            const start = c.hoverI >= 0 ? c.hoverI : Math.max(0, nowIndex());
+            showAt(c, Math.max(0, Math.min(c.geo.ax.n - 1, start + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 6 : 1))));
+          } else if (e.key === "Escape") hide(c);
+        });
+        cards.push(c);
+        return c;
+      }
+      function finishCard(c) {
+        c.geo = geo;
+        const cross = el("g", { class: "cross", visibility: "hidden" }, c.svg);
+        el("line", { class: "crossLine", y1: geo.top, y2: geo.H - 22, stroke: "#f8fafc", "stroke-width": 1, opacity: 0.7 }, cross);
+        for (const pn of geo.panels) if (pn.vals) el("circle", { class: "cdot", r: 4, fill: pn.vr.color, stroke: "var(--surface)", "stroke-width": 2 }, cross);
+      }
+      function showAt(c, i) {
+        const g = c.geo;
+        if (!g || i < 0) return;
+        c.hoverI = i;
+        const x = g.ax.x(i);
+        const cross = c.svg.querySelector(".cross");
+        cross.setAttribute("visibility", "visible");
+        const line = cross.querySelector(".crossLine");
+        line.setAttribute("x1", x); line.setAttribute("x2", x);
+        const dots = cross.querySelectorAll(".cdot");
+        let k = 0;
+        for (const pn of g.panels) {
+          if (!pn.vals) continue;
+          const v = pn.vals[i], dot = dots[k++];
+          if (v == null) dot.setAttribute("visibility", "hidden");
+          else { dot.setAttribute("visibility", "visible"); dot.setAttribute("cx", x); dot.setAttribute("cy", pn.vr.kind === "bar" ? pn.yMap(Math.max(0, v)) : pn.yMap(v)); }
+        }
+        const t = D.times[i], j = jst(t.iso);
+        const info = g.tipRows(i);
+        const tip = c.tip;
+        tip.innerHTML = "";
+        const h = document.createElement("div"); h.className = "h";
+        h.textContent = `${j.M}/${j.D}(${j.wd}) ${String(j.h).padStart(2, "0")}:00${t.ext ? " ＊" : ""} ・ ${info.head}`;
+        tip.appendChild(h);
+        for (const r of info.rows) {
+          const row = document.createElement("div"); row.className = "r";
+          const key = document.createElement("span"); key.className = "k"; key.style.background = r.color;
+          const b = document.createElement("b"); b.textContent = r.value;
+          const n = document.createElement("span"); n.className = "n"; n.textContent = r.label;
+          row.append(key, b);
+          if (r.extra) { const e = document.createElement("span"); e.innerHTML = r.extra; row.append(e); }
+          row.append(n);
+          tip.appendChild(row);
+        }
+        tip.classList.remove("hidden");
+        const card = c.card.getBoundingClientRect(), sr = c.svg.getBoundingClientRect();
+        const px = sr.left - card.left + x * (sr.width / g.ax.W);
+        const tw = tip.offsetWidth;
+        let left = px + 14;
+        if (left + tw > card.width - 4) left = px - tw - 14;
+        tip.style.left = Math.max(4, left) + "px";
+        tip.style.top = (sr.top - card.top + 40) + "px";
+      }
+      function hide(c) { c.hoverI = -1; c.tip.classList.add("hidden"); const x = c.svg.querySelector(".cross"); if (x) x.setAttribute("visibility", "hidden"); }
+      function indexAt(c, clientX) {
+        const sr = c.svg.getBoundingClientRect();
+        const x = ((clientX - sr.left) / sr.width) * c.geo.ax.W;
+        return Math.max(0, Math.min(c.geo.ax.n - 1, Math.round((x - c.geo.ax.L) / c.geo.ax.step)));
+      }
+      document.addEventListener("pointerdown", (e) => { for (const c of cards) if (!c.svg.contains(e.target)) hide(c); });
+
+      // container: the scrolling element; data: points.json; places: the places to draw, top to bottom
+      function render(container, data, places) {
+        D = data;
+        const keepY = container.scrollTop;
+        container.innerHTML = "";
+        cards = [];
+        // a row of place names that jump to their chart
+        const chips = document.createElement("div");
+        chips.className = "ptg-chips";
+        const list = document.createElement("div");
+        list.className = "ptg-list";
+        container.append(chips, list);
+        const W = Math.max(320, Math.round(list.clientWidth));
+        for (const p of places) {
+          const c = makeCard(list, p.name);
+          renderSummary(c.svg, W, p);
+          finishCard(c);
+          const b = document.createElement("button");
+          b.className = "ptg-chip";
+          b.textContent = p.name;
+          b.title = p.note || p.name;
+          b.addEventListener("click", () => {
+            const top = c.card.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - chips.offsetHeight - 6;
+            container.scrollTo({ top, behavior: "smooth" });
+          });
+          chips.appendChild(b);
+        }
+        container.scrollTop = keepY;
+      }
+      return { render };
+    })();
+
     let ptTab = store.get("ptab") === "major" ? "major" : "extra";
-    document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { ptTab = b.dataset.ptab; store.set("ptab", ptTab); $("ptsScroll").scrollLeft = 0; renderPoints(); }));
+    // 表 (table) or グラフ (one chart per place)
+    let ptView = store.get("pview") === "graph" ? "graph" : "table";
+    document.querySelectorAll("[data-pview]").forEach((b) => b.addEventListener("click", () => { ptView = b.dataset.pview; store.set("pview", ptView); $("ptsGraph").scrollTop = 0; renderPoints(); }));
+    let ptgResize = 0, ptgW = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (window.innerWidth === ptgW) return;
+      ptgW = window.innerWidth;
+      clearTimeout(ptgResize);
+      ptgResize = setTimeout(() => { if (currentMode === "points" && ptView === "graph") renderPoints(); }, 150);
+    });
+    document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { ptTab = b.dataset.ptab; store.set("ptab", ptTab); $("ptsScroll").scrollLeft = 0; $("ptsGraph").scrollTop = 0; renderPoints(); }));
     function renderPoints() {
       if (!points) return;
       const D = points;
       $("ptsMeta").textContent = `MSM ${D.run_jst} 初期` + (D.ext_run_jst ? `（＊は ${D.ext_run_jst} 初期の回）` : "") + ` ・ ${D.times.length}時間分`;
       document.querySelectorAll("[data-ptab]").forEach((b) => b.classList.toggle("primary", b.dataset.ptab === ptTab));
+      document.querySelectorAll("[data-pview]").forEach((b) => b.classList.toggle("primary", b.dataset.pview === ptView));
       const pts = D.points.filter((p) => (ptTab === "major") === (p.group === "主要都市"));
+      $("ptsScroll").classList.toggle("hidden", ptView !== "table");
+      $("ptsGraph").classList.toggle("hidden", ptView !== "graph");
+      if (ptView === "graph") { PtGraph.render($("ptsGraph"), D, pts); return; }
       const title = (p) => {
         const same = D.points.filter((q) => q !== p && q.cell.i === p.cell.i && q.cell.j === p.cell.j).map((q) => q.name);
         return `${p.note || p.name}: 北緯 ${p.lat.toFixed(3)}° 東経 ${p.lon.toFixed(3)}°（MSM マスの中心 北緯 ${p.cell.lat}° 東経 ${p.cell.lon}°）` + (same.length ? ` ／ 同じマス: ${same.join("・")}` : "");
