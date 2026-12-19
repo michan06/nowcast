@@ -328,21 +328,30 @@
     #ptsTbl tr.ext td.t::after { content: "＊"; color: #fbbf24; }
     #ptsTbl tr.now td { box-shadow: inset 0 1px 0 #fb923c, inset 0 -1px 0 #fb923c; }
     #ptsTbl tr.now td.t { color: #fb923c; font-weight: 800; }
+    #ptsTbl tr.gsm td.t { background: #1b2340; }
+    #ptsTbl tr.joint td { background: #3b2f63; color: #ede9fe; font-weight: 700; text-align: left; }
+    #ptsTbl tr.joint td.t { background: #3b2f63; }
+    #ptsTbl td small { color: inherit; opacity: 0.75; font-size: 0.72em; }
     #ptsTbl td.na { color: #475569; }
     #ptsTbl td.w { text-align: left; }
     #ptsTbl td.w .ar { display: inline-block; width: 18px; text-align: center; font-weight: 700; }
     #ptsTbl td.w .spd { display: inline-block; min-width: 2.6em; text-align: right; border-radius: 3px; padding: 0 3px; }
     .pts-note { flex: 0 0 auto; font-size: 0.68rem; color: var(--muted); padding: 4px 12px calc(6px + env(safe-area-inset-bottom)); line-height: 1.5; border-top: 1px solid var(--panel-border); background: var(--panel); }
     @media (max-width: 640px) { #ptsTbl th, #ptsTbl td { padding: 3px 4px; } #ptsTbl .p0 { padding-left: 6px; } }
+    .pts-foot { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+    .pts-fold { background: #172033; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 4px 10px; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    #ptsNoteBody { margin-top: 5px; max-height: 40vh; overflow: auto; }
+    .pts-windkey { font-size: 0.85rem; color: var(--text); }
     /* 地点 graphs */
-    .ptg { --surface: #111a2b; --grid: #1e293b; --axis: #3b4a63; --now: #fb923c; --text-2: #94a3b8; padding: 0 8px 12px; }
+    .ptg { overflow-y: scroll; --surface: #111a2b; --grid: #1e293b; --axis: #3b4a63; --now: #fb923c; --text-2: #94a3b8; padding: 0 8px 12px; }
     .ptg-chips { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 0; background: var(--bg, #0b1220); }
     .ptg-chip { background: #172033; color: var(--text); border: 1px solid #334155; border-radius: 999px; padding: 4px 11px; font-size: 0.88rem; font-weight: 700; cursor: pointer; }
     .ptg-chip:hover { background: #1e293b; }
     .ptg-list { display: flex; flex-direction: column; gap: 10px; }
     .ptg-card { background: var(--surface); border: 1px solid var(--panel-border); border-radius: 10px; padding: 6px 6px 4px; position: relative; }
     .ptg-ttl { margin: 2px 4px 0; font-size: 1.25rem; font-weight: 800; color: #e0f2fe; }
-    .ptg svg { display: block; width: 100%; touch-action: pan-y; user-select: none; }
+    .ptg svg { display: block; touch-action: pan-x pan-y; user-select: none; }
+    .ptg-wide { overflow-x: auto; overflow-y: hidden; }
     .ptg svg text { font-family: inherit; }
     .ptg .ttl { font-size: 16px; font-weight: 800; fill: var(--text); }
     .ptg .unit { font-size: 14px; font-weight: 600; fill: var(--text-2); }
@@ -472,9 +481,15 @@
     <div class="pts-scroll" id="ptsScroll"><table id="ptsTbl"></table></div>
     <div class="pts-scroll ptg hidden" id="ptsGraph"></div>
     <div class="pts-note">
-      各場所にいちばん近い MSM の格子点（約5km四方のマスの代表値）を1時間ごとに表示。日射量・降水量は「その時刻までの1時間」の値（各回の最初の時刻は －）。
-      風の矢印は風が吹いていく向き（北風なら下向き）、○はほぼ無風。＊はひとつ前の 00Z/12Z の回でつないだ時刻。場所の名前にマウスを乗せると位置が出ます。グラフは触る（マウスを乗せる）と、その時刻の値がまとめて出ます。
-      出典: 気象庁 MSM（Open-Meteo, CC BY 4.0）を加工して作成。
+      <div class="pts-foot">
+        <button class="pts-fold" id="ptsFoldBtn" aria-expanded="false" aria-controls="ptsNoteBody">▲ 説明・凡例</button>
+        <span>出典: 気象庁 MSM / GSM（Open-Meteo, CC BY 4.0）を加工して作成</span>
+      </div>
+      <div id="ptsNoteBody" class="hidden">
+        <div class="pts-windkey">風速の色（m/s）: <span style="color:#94a3b8">▲</span> 2以下　<span style="color:#fde047">▲</span> 2〜5　<span style="color:#fb923c">▲</span> 5〜8　<span style="color:#ef4444">▲</span> 8より強い</div>
+        <span id="ptsNoteModel"></span>
+        風の矢印は風が吹いていく向き（北風なら下向き）、○はほぼ無風。場所の名前にマウスを乗せると位置が出ます。グラフは触る（マウスを乗せる）と、その時刻の値がまとめて出ます。
+      </div>
     </div>
   </section>
 
@@ -1400,6 +1415,8 @@
       }
     }
     const ptPrecipColor = (r) => r < 0.5 ? null : r < 1 ? ["#a0d2ff", "#0f172a"] : r < 5 ? ["#2196f3", "#fff"] : r < 10 ? ["#1d4ed8", "#fff"] : r < 20 ? ["#fde047", "#111"] : r < 30 ? ["#fb923c", "#111"] : ["#dc2626", "#fff"];
+    // GSM: mm in 6 hours, so the steps are wider than for mm in 1 hour
+    const ptPrecipColor6 = (r) => r < 1 ? null : r < 5 ? ["#a0d2ff", "#0f172a"] : r < 10 ? ["#2196f3", "#fff"] : r < 20 ? ["#1d4ed8", "#fff"] : r < 30 ? ["#fde047", "#111"] : r < 50 ? ["#fb923c", "#111"] : ["#dc2626", "#fff"];
     const ptRhColor = (h) => h < 40 ? ["#a14a0b", "#fff"] : h < 60 ? ["#64748b", "#fff"] : h < 80 ? ["#2563eb", "#fff"] : ["#1e3a8a", "#fff"];
     const ptWindColor = (s) => s <= 2 ? null : s <= 5 ? ["#fde047", "#111"] : s <= 8 ? ["#fb923c", "#111"] : ["#dc2626", "#fff"];
     const ptSunColor = (s) => s < 1 ? null : [`rgba(250, 204, 21, ${Math.min(0.85, 0.15 + s / 900)})`, s > 350 ? "#111" : "#f8fafc"];
@@ -1410,7 +1427,7 @@
       { h: "気温", u: "℃", td: (v, i, t, c) => { const x = v.temperature_2m[i]; return x == null ? ptNa(c) : ptCell(x.toFixed(1), ptTempColor(x), c); } },
       { h: "日射量", u: "W/m²", td: (v, i, t, c) => { const x = t.first ? null : v.shortwave_radiation[i]; return x == null ? ptNa(c) : ptCell(Math.round(x), ptSunColor(x), c); } },
       { h: "湿度", u: "%", td: (v, i, t, c) => { const x = v.relative_humidity_2m[i]; return x == null ? ptNa(c) : ptCell(Math.round(x), ptRhColor(x), c); } },
-      { h: "降水量", u: "mm/1h", td: (v, i, t, c) => { const x = t.first ? null : v.precipitation[i]; return x == null ? ptNa(c) : ptCell(x.toFixed(1), ptPrecipColor(x), c); } },
+      { h: "降水量", u: "mm", td: (v, i, t, c) => { const x = t.first ? null : v.precipitation[i]; return x == null ? ptNa(c) : t.gsm ? ptCell(x.toFixed(1) + "<small>/6h</small>", ptPrecipColor6(x), c) : ptCell(x.toFixed(1), ptPrecipColor(x), c); } },
       { h: "風", u: "m/s", td: (v, i, t, c) => {
           const w = windUV(v.wind_u_component_10m[i], v.wind_v_component_10m[i]);
           if (!w) return ptNa(c);
@@ -1420,6 +1437,25 @@
           return `<td class="w ${c}">${ar}${spd}</td>`;
         } },
     ];
+    // MSM (hourly) followed by the GSM values (every 6 hours) after its last hour, as one list of times.
+    // GSM has no 日射量: null there. An older points.json without "gsm" gives MSM only.
+    function joinModels(P) {
+      const G = P.gsm;
+      if (!G) return P;
+      const last = Date.parse(P.times[P.times.length - 1].iso);
+      const idx = G.times.map((t, i) => i).filter((i) => Date.parse(G.times[i].iso) > last);
+      const byName = new Map(G.points.map((p) => [p.name, p]));
+      return {
+        ...P,
+        times: [...P.times, ...idx.map((i) => ({ ...G.times[i], gsm: true }))],
+        points: P.points.map((p) => {
+          const g = byName.get(p.name);
+          const v = {};
+          for (const k of Object.keys(p.v)) v[k] = [...p.v[k], ...idx.map((i) => (g && g.v[k] ? g.v[k][i] : null))];
+          return { ...p, v, gcell: g && g.cell };
+        }),
+      };
+    }
     // ---- 地点 graphs (まとめ): one chart per place --------------------------------------
     // 気温 + 湿度 (lines, left / right scale) and 日射量 + 降水量 (bars, no scale: the daily
     // peaks carry numbers) in one chart, wind arrows (size and colour = speed) right under it.
@@ -1429,6 +1465,8 @@
       // categorical slots (validated on the dark surface #111a2b)
       const SLOTS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
       let D = null;
+      let hrs = []; // hours from the first time, for every value (MSM 1 apart, GSM 6 apart)
+      let gsm0 = -1; // index of the first GSM value (-1: none)
       // ---- the elements ---------------------------------------------------------------
       // get(v, i, t) gives the value at hour i (null when missing). kind: line / bar / area.
       const windSpd = (v, i) => { const u = v.wind_u_component_10m[i], w = v.wind_v_component_10m[i]; return u == null || w == null ? null : Math.hypot(u, w); };
@@ -1437,7 +1475,8 @@
         { key: "temp", name: "気温", unit: "℃", kind: "line", color: SLOTS[1], dec: 1, h: 150,
           get: (v, i) => v.temperature_2m[i], range: (lo, hi) => [Math.floor(lo - 1), Math.ceil(hi + 2)] },
         { key: "precip", name: "降水量", unit: "mm/1h", kind: "bar", color: SLOTS[0], dec: 1, h: 100,
-          get: (v, i, t) => (t.first ? null : v.precipitation[i]), range: (lo, hi) => [0, Math.max(2, Math.ceil(hi * 1.25))] },
+          // mm per hour; GSM gives the sum of 6 hours, so its mean per hour is drawn
+          get: (v, i, t) => (t.first || v.precipitation[i] == null ? null : v.precipitation[i] / (t.gsm ? 6 : 1)), range: (lo, hi) => [0, Math.max(2, Math.ceil(hi * 1.25))] },
         { key: "sun", name: "日射量", unit: "W/m²", kind: "area", color: SLOTS[3], dec: 0, h: 100,
           get: (v, i, t) => (t.first ? null : v.shortwave_radiation[i]), range: (lo, hi) => [0, Math.max(400, Math.ceil(hi / 100) * 100)] },
         { key: "rh", name: "湿度", unit: "%", kind: "line", color: SLOTS[2], dec: 0, h: 100,
@@ -1461,17 +1500,47 @@
 
 
       // ---- drawing --------------------------------------------------------------------
-      // shared time axis: x of hour i
+      // shared time axis. x(i): value i, xh(h): hours from the first time. The GSM part is narrower:
+      // pxH = width of one hour in the MSM part, pxG = in the GSM part
       let geo = null;
-      function timeAxis(W, L, R) {
-        const n = D.times.length;
-        const pw = W - L - R;
-        return { n, L, R, W, x: (i) => L + (n > 1 ? (i / (n - 1)) * pw : 0), step: n > 1 ? pw / (n - 1) : pw };
+      const SIDE = 46; // room for the scales, left and right
+      function timeAxis(viewW) {
+        const total = hrs[hrs.length - 1] || 1;
+        const split = gsm0 > 1 ? hrs[gsm0 - 1] : total; // the MSM part fills the view, GSM follows when scrolled sideways
+        const pxH = (viewW - 2 * SIDE) / split;
+        const pxG = Math.min(pxH, viewW < 500 ? 2.7 : 4.5);
+        const xh = (h) => SIDE + Math.min(h, split) * pxH + Math.max(0, h - split) * pxG;
+        return { n: hrs.length, L: SIDE, R: SIDE, W: Math.round(xh(total) + SIDE), pxH, pxG, split, xh, x: (i) => xh(hrs[i]) };
       }
-      function nowIndex() {
-        let best = -1, bd = Infinity;
-        D.times.forEach((t, i) => { const d = Math.abs(Date.parse(t.iso) - Date.now()); if (d < bd) { bd = d; best = i; } });
-        return bd <= 3600000 ? best : -1;
+      const hourMs = 3600000;
+      // "now" in hours from the first time; -1: not covered
+      function nowHour() {
+        const h = Math.round((Date.now() - Date.parse(D.times[0].iso)) / hourMs);
+        return h >= 0 && h <= hrs[hrs.length - 1] ? h : -1;
+      }
+      function nearest(h) {
+        let best = 0;
+        hrs.forEach((q, i) => { if (Math.abs(q - h) < Math.abs(hrs[best] - h)) best = i; });
+        return best;
+      }
+      // 0時 / 6時 / 12時 / 18時 (JST) on the time axis. GSM values are at 3, 9, 15 and 21時, so these
+      // fall between two values there.
+      function clockMarks() {
+        const t0 = Date.parse(D.times[0].iso), out = [];
+        for (let h = 0; h <= hrs[hrs.length - 1]; h++) {
+          const j = jst(new Date(t0 + h * hourMs).toISOString());
+          if (j.h % 6 === 0 || h === 0) out.push({ ...j, hour: h });
+        }
+        return out;
+      }
+      // left and right end of a 降水量 / 日射量 bar. A GSM bar covers its 6 hours, but not the MSM part.
+      function barSpan(ax, i, thin = 1) {
+        if (D.times[i].gsm) {
+          const a = Math.max(hrs[i] - 6, hrs[gsm0 - 1] + 0.5);
+          return [ax.xh(a) + 1, ax.x(i) - 1];
+        }
+        const w = Math.max(1.5, (ax.pxH - 2) * thin);
+        return [ax.x(i) - w / 2, ax.x(i) + w / 2];
       }
       function niceTicks(lo, hi, count) {
         const span = hi - lo, raw = span / count;
@@ -1483,54 +1552,62 @@
       }
 
       // background of one panel: grid, day lines, hour ticks, the extension band and the "now" line
-      function panelFrame(g, ax, y0, h, yMap, ticks, dec) {
+      function panelFrame(g, ax, y0, h, yMap, ticks, dec, scale = g) {
         // carried-on hours (from the previous 00Z/12Z run)
         const ext = D.times.map((t, i) => (t.ext ? i : -1)).filter((i) => i >= 0);
         if (ext.length) {
-          const a = ax.x(ext[0]) - ax.step / 2, b = ax.x(ext[ext.length - 1]) + ax.step / 2;
+          const a = ax.x(ext[0]) - ax.pxH / 2, b = ax.x(ext[ext.length - 1]) + ax.pxH / 2;
           el("rect", { x: Math.max(ax.L, a), y: y0, width: Math.min(ax.W - ax.R, b) - Math.max(ax.L, a), height: h, fill: "url(#extHatch)" }, g);
+        }
+        if (gsm0 > 0) { // the GSM part: tinted, with a line where it begins
+          const x = ax.xh(hrs[gsm0 - 1] + 0.5);
+          el("rect", { x, y: y0, width: ax.W - ax.R - x, height: h, fill: "rgba(167,139,250,0.09)" }, g);
+          el("line", { x1: x, x2: x, y1: y0, y2: y0 + h, stroke: "#a78bfa", "stroke-width": 2, "stroke-dasharray": "6 4" }, g);
         }
         for (const v of ticks) {
           const y = yMap(v);
           el("line", { x1: ax.L, x2: ax.W - ax.R, y1: y, y2: y, stroke: "var(--grid)", "stroke-width": 1 }, g);
-          txt(g, ax.L - 5, y + 4, v.toFixed(dec), "tick", "end");
+          txt(scale, ax.L - 5, y + 4, v.toFixed(dec), "tick", "end");
         }
-        D.times.forEach((t, i) => {
-          const j = jst(t.iso);
-          // day boundaries: solid and thick; 12時: solid and thin; 6時 / 18時: dotted
-          if (j.h === 0) el("line", { x1: ax.x(i), x2: ax.x(i), y1: y0, y2: y0 + h, stroke: "#64748b", "stroke-width": 2.5 }, g);
-          else if (j.h === 12) el("line", { x1: ax.x(i), x2: ax.x(i), y1: y0, y2: y0 + h, stroke: "#475569", "stroke-width": 1 }, g);
-          else if (j.h % 6 === 0) el("line", { x1: ax.x(i), x2: ax.x(i), y1: y0, y2: y0 + h, stroke: "#475569", "stroke-width": 1, "stroke-dasharray": "2 4" }, g);
-        });
+        for (const m of clockMarks()) {
+          const x = ax.xh(m.hour), px6 = (m.hour > ax.split ? ax.pxG : ax.pxH) * 6; // width of 6 hours
+          // day boundaries: solid and thick; 12時: solid and thin; 6時 / 18時: dotted (when there is room)
+          if (m.h === 0) el("line", { x1: x, x2: x, y1: y0, y2: y0 + h, stroke: "#64748b", "stroke-width": 2.5 }, g);
+          else if (m.h === 12) el("line", { x1: x, x2: x, y1: y0, y2: y0 + h, stroke: "#475569", "stroke-width": 1 }, g);
+          else if (m.h % 6 === 0 && m.h !== 12 && px6 >= 18) el("line", { x1: x, x2: x, y1: y0, y2: y0 + h, stroke: "#475569", "stroke-width": 1, "stroke-dasharray": "2 4" }, g);
+        }
         el("line", { x1: ax.L, x2: ax.W - ax.R, y1: y0 + h, y2: y0 + h, stroke: "var(--axis)", "stroke-width": 1 }, g);
-        const ni = nowIndex();
-        if (ni >= 0) el("line", { x1: ax.x(ni), x2: ax.x(ni), y1: y0, y2: y0 + h, stroke: "var(--now)", "stroke-width": 1.5, opacity: 0.9 }, g);
+        const ni = nowHour();
+        if (ni >= 0) el("line", { x1: ax.xh(ni), x2: ax.xh(ni), y1: y0, y2: y0 + h, stroke: "var(--now)", "stroke-width": 1.5, opacity: 0.9 }, g);
       }
 
       // the date / hour labels row
       function timeLabels(g, ax, y) {
         const minGap = 46;
+        const marks = clockMarks();
         let lastX = -1e9;
-        D.times.forEach((t, i) => {
-          const j = jst(t.iso);
-          const x = ax.x(i);
-          if (i === 0 && j.h !== 0) {
+        marks.forEach((j, k) => {
+          const x = ax.xh(j.hour);
+          if (k === 0 && j.h !== 0) {
             // the first (partial) day gets its date only when there is room before the next one
-            const next = D.times.findIndex((q) => jst(q.iso).h === 0);
-            if (next > 0 && ax.x(next) - x < 90) return;
+            const next = marks.find((q) => q.h === 0);
+            if (next && ax.xh(next.hour) - x < 90) return;
           }
-          if (j.h === 0 || i === 0) {
-            const s = `${j.M}/${j.D}(${j.wd})`;
+          if (j.h === 0 || k === 0) {
+            if (j.h === 0 && ax.W - x < 70) return; // would run out of the picture
+            // narrow days (GSM on a phone): no month, except on the 1st
+            const slim = j.hour >= ax.split && ax.pxG * 24 < 78 && j.D !== 1;
+            const s = `${slim ? "" : j.M + "/"}${j.D}(${j.wd})`;
             txt(g, Math.max(x, ax.L) + 3, y, s, "day");
             lastX = x + 82;
-          } else if (j.h % 6 === 0 && x > lastX && ax.W - ax.R - x > 12 && ax.step * 6 >= minGap) {
+          } else if (j.h % 6 === 0 && x > lastX && ax.W - ax.R - x > 12 && (j.hour > ax.split ? ax.pxG : ax.pxH) * 6 >= minGap) {
             txt(g, x, y, `${j.h}時`, "tick", "middle");
             lastX = x + 26;
           }
         });
-        const ni = nowIndex();
+        const ni = nowHour();
         if (ni >= 0) {
-          const x = ax.x(ni);
+          const x = ax.xh(ni);
           el("rect", { x: x - 13, y: y + 5, width: 26, height: 19, rx: 4, fill: "var(--now)" }, g);
           const t = txt(g, x, y + 20, "今", "tick", "middle"); t.setAttribute("style", "fill:#0f172a;font-weight:800");
         }
@@ -1539,7 +1616,7 @@
       // one series inside a panel
       function drawSeries(g, ax, vr, vals, yMap, color, y0, h) {
         if (vr.kind === "bar") {
-          const bw = Math.max(1.5, ax.step - 2); // 2px surface gap between bars
+          const bw = Math.max(1.5, ax.pxH - 2); // 2px surface gap between bars
           vals.forEach((v, i) => {
             if (v == null || v <= 0) return;
             const yT = yMap(v), x = ax.x(i) - bw / 2;
@@ -1550,10 +1627,10 @@
           });
           return;
         }
-        // line / area, broken at missing values
+        // line / area, broken at missing values and where GSM takes over from MSM
         let seg = [];
         const segs = [];
-        vals.forEach((v, i) => { if (v == null) { if (seg.length) segs.push(seg); seg = []; } else seg.push([ax.x(i), yMap(v)]); });
+        vals.forEach((v, i) => { if (i === gsm0 && seg.length) { segs.push(seg); seg = []; } if (v == null) { if (seg.length) segs.push(seg); seg = []; } else seg.push([ax.x(i), yMap(v)]); });
         if (seg.length) segs.push(seg);
         for (const s of segs) {
           const d = s.map((p, k) => (k ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join("");
@@ -1566,7 +1643,7 @@
       // daily highest / lowest labels for one series (selective direct labels).
       // opt.placed: label boxes already drawn in this chart; a label that would overlap one is
       // moved to the other side of its point, or left out when that overlaps too.
-      // opt.suffix: text after the number (e.g. "%").
+      // opt.suffix: text after the number (e.g. "%"). opt.slim: whole numbers in the (narrow) GSM part.
       function dailyLabels(g, ax, vr, vals, yMap, y0, h, which, opt = {}) {
         const placed = opt.placed || [];
         const suffix = opt.suffix || "";
@@ -1574,7 +1651,7 @@
         D.times.forEach((t, i) => { const j = jst(t.iso); const k = `${j.M}/${j.D}`; if (!days.has(k)) days.set(k, []); days.get(k).push(i); });
         const hits = (r) => placed.some((q) => r.x0 < q.x1 && q.x0 < r.x1 && r.y0 < q.y1 && q.y0 < r.y1);
         const put = (i, above) => {
-          const s = fmt(vals[i], vr.dec) + suffix;
+          const s = fmt(vals[i], opt.slim && D.times[i].gsm ? 0 : vr.dec) + suffix;
           const cx = ax.x(i), cy = yMap(vals[i]);
           const w = s.length * 13.5 + 6;
           const tx = Math.min(ax.W - ax.R - w / 2, Math.max(ax.L + w / 2, cx)); // keep the number off the scales
@@ -1589,14 +1666,16 @@
         };
         for (const idx of days.values()) {
           const ok = idx.filter((i) => vals[i] != null);
-          if (ok.length < 6) continue;
+          const six = ok.some((i) => D.times[i].gsm);
+          if (ok.length < (six ? 3 : 6)) continue;
           let hi = ok[0], lo = ok[0];
           for (const i of ok) { if (vals[i] > vals[hi]) hi = i; if (vals[i] < vals[lo]) lo = i; }
           // a highest / lowest at the very edge of a day is only the slope into the next day: no label
-          const edge = (i) => (i === ok[0] && i !== 0) || (i === ok[ok.length - 1] && i !== D.times.length - 1);
+          // (GSM has only 4 values a day, so there the first and last ones count too)
+          const edge = (i) => !six && ((i === ok[0] && i !== 0) || (i === ok[ok.length - 1] && i !== D.times.length - 1));
           if (edge(hi)) hi = -1;
           if (edge(lo)) lo = -1;
-          if (which.includes("max") && hi >= 0 && vals[hi] > 0) put(hi, true);
+          if (which.includes("max") && hi >= 0 && vals[hi] > (vr.kind === "bar" ? 0.05 : 0)) put(hi, true);
           if (which.includes("min") && lo >= 0 && lo !== hi) put(lo, false);
         }
       }
@@ -1630,42 +1709,50 @@
         }
         return lines;
       }
-      function renderSummary(svg, W, p) {
-        const narrow = W < 500;
-        const ax = timeAxis(W, 46, 46);
+      function renderSummary(svg, viewW, p) {
+        const narrow = viewW < 500;
+        const ax = timeAxis(viewW), W = ax.W;
+        svg.setAttribute("width", W);
         defs(svg);
         const g = el("g", {}, svg);
         const TOP = 22;
         timeLabels(g, ax, 15);
         const V = Object.fromEntries(VARS.map((vr) => [vr.key, { vr, vals: D.times.map((t, i) => vr.get(p.v, i, t)) }]));
         const panels = [];
+        // kept in view while the chart scrolls sideways: legend and left scale / right scale
+        const pinL = el("g", { class: "pinL" }, svg), pinR = el("g", { class: "pinR" }, svg);
 
         // (1) 気温 / 湿度 / 日射量 / 降水量
         const T = V.temp, RH = V.rh, SUN = V.sun, P = V.precip;
-        const legLines = legendRow(g, ax.L, TOP + 32, [
+        const legLines = legendRow(pinL, ax.L, TOP + 32, [
           { kind: "line", color: T.vr.color, label: "気温（左）" },
           { kind: "line", color: RH.vr.color, label: "湿度（右）" },
           { kind: "rect", color: SUN.vr.color, opacity: 0.55, label: "日射量" },
-          { kind: "rect", color: P.vr.color, label: "降水量" },
-        ], W - 8);
+          { kind: "rect", color: P.vr.color, label: "降水量（1時間あたり）" },
+        ], Math.min(W, viewW) - 8);
         const tOk = T.vals.filter((v) => v != null);
         const [tlo, thi] = T.vr.range(Math.min(...tOk), Math.max(...tOk));
-        const ch = narrow ? 240 : 270, cy = TOP + 54 + (legLines - 1) * 24;
+        const ch = narrow ? 240 : 270, cy = TOP + 54 + (legLines - 1) * 24 + (gsm0 > 0 ? 20 : 0);
+        el("rect", { x: 0, y: cy - 24, width: ax.L - 1, height: ch + 64, fill: "var(--surface)" }, pinL);
+        el("rect", { x: ax.W - ax.R + 1, y: cy - 24, width: ax.R, height: ch + 64, fill: "var(--surface)" }, pinR);
         const tMap = (v) => cy + ch - ((v - tlo) / (thi - tlo)) * ch;
         const hMap = (v) => cy + ch - (v / 100) * ch;
         const sOk = SUN.vals.filter((v) => v != null);
         const sMax = Math.max(500, Math.ceil(Math.max(0, ...sOk) / 100) * 100);
         const sMap = (v) => cy + ch - (v / sMax) * ch * 0.85; // the bars stop below the top so the lines stay clear
-        panelFrame(g, ax, cy, ch, tMap, niceTicks(tlo, thi, 4), 0);
+        panelFrame(g, ax, cy, ch, tMap, niceTicks(tlo, thi, 4), 0, pinL);
         // right scale (湿度)
-        for (const v of [0, 50, 100]) txt(g, ax.W - ax.R + 5, hMap(v) + 5, `${v}`, "tick");
-        txt(g, ax.L - 5, cy - 8, "℃", "unit", "end");
-        txt(g, ax.W - ax.R + 5, cy - 8, "%", "unit");
+        for (const v of [0, 50, 100]) txt(pinR, ax.W - ax.R + 5, hMap(v) + 5, `${v}`, "tick");
+        txt(pinL, ax.L - 5, cy - 8, "℃", "unit", "end");
+        txt(pinR, ax.W - ax.R + 5, cy - 8, "%", "unit");
+        if (gsm0 > 0) {
+          const t = txt(g, ax.xh(hrs[gsm0 - 1] + 0.5) + 6, cy - 8, "ここから GSM（6時間ごと）", "tick");
+          t.setAttribute("style", "fill:#c4b5fd;font-weight:700");
+        }
         // 日射量 bars (background)
-        const bw = Math.max(1.5, ax.step - 2);
         SUN.vals.forEach((v, i) => {
           if (v == null || v < 1) return;
-          const yT = sMap(v), x = ax.x(i) - bw / 2, hh = cy + ch - yT, r = Math.min(3, bw / 2, hh);
+          const [x, xe] = barSpan(ax, i), bw = xe - x, yT = sMap(v), hh = cy + ch - yT, r = Math.min(3, bw / 2, hh);
           el("path", { d: `M${x},${cy + ch}V${yT + r}Q${x},${yT} ${x + r},${yT}H${x + bw - r}Q${x + bw},${yT} ${x + bw},${yT + r}V${cy + ch}Z`, fill: SUN.vr.color, opacity: 0.45 }, g);
         });
         // label boxes of this chart, so the numbers do not overlap; the wind arrows reach into the
@@ -1675,18 +1762,20 @@
         const pOk = P.vals.filter((v) => v != null);
         const pMax = Math.max(2, Math.ceil(Math.max(0, ...pOk) * 1.25));
         const pMap = (v) => cy + ch - (v / pMax) * ch * 0.6;
-        const pw = narrow ? Math.max(2, bw) : Math.max(1.5, bw * 0.6); // full width on a phone (the bars are thin there)
         P.vals.forEach((v, i) => {
           if (v == null || v <= 0) return;
-          const yT = Math.min(cy + ch - 1.5, pMap(v)), x = ax.x(i) - pw / 2, hh = cy + ch - yT, r = Math.min(3, pw / 2, hh);
+          const [x, xe] = barSpan(ax, i, narrow ? 1 : 0.6), pw = xe - x; // full width on a phone (the bars are thin there)
+          if (pw <= 0) return;
+          const yT = Math.min(cy + ch - 1.5, pMap(v)), hh = cy + ch - yT, r = Math.min(3, pw / 2, hh);
           el("path", { d: `M${x},${cy + ch}V${yT + r}Q${x},${yT} ${x + r},${yT}H${x + pw - r}Q${x + pw},${yT} ${x + pw},${yT + r}V${cy + ch}Z`, fill: P.vr.color, stroke: narrow ? "none" : "var(--surface)", "stroke-width": 1 }, g);
         });
 
         drawSeries(g, ax, RH.vr, RH.vals, hMap, RH.vr.color, cy, ch);
         drawSeries(g, ax, T.vr, T.vals, tMap, T.vr.color, cy, ch);
         // numbers: 気温 first, then 湿度, then the bar peaks (later ones give way when they would overlap)
-        dailyLabels(g, ax, T.vr, T.vals, tMap, cy, ch, ["max", "min"], { placed, suffix: "℃" });
-        dailyLabels(g, ax, RH.vr, RH.vals, hMap, cy, ch, ["max", "min"], { placed, suffix: "%" });
+        dailyLabels(g, ax, T.vr, T.vals, tMap, cy, ch, ["max", "min"], { placed, suffix: "℃", slim: narrow });
+        // 湿度 numbers for MSM only: with 4 values a day they would mostly repeat the line
+        dailyLabels(g, ax, RH.vr, RH.vals.map((v, i) => (D.times[i].gsm ? null : v)), hMap, cy, ch, ["max", "min"], { placed, suffix: "%" });
         dailyLabels(g, ax, P.vr, P.vals, pMap, cy, ch, ["max"], { placed });
         if (!narrow) dailyLabels(g, ax, SUN.vr, SUN.vals, sMap, cy, ch, ["max"], { placed }); // on a phone the peaks are in the tooltip
         panels.push({ vr: T.vr, vals: T.vals, yMap: tMap }, { vr: RH.vr, vals: RH.vals, yMap: hMap }, { vr: P.vr, vals: P.vals, yMap: pMap });
@@ -1694,12 +1783,12 @@
         // (2) 風: a band right under the chart; the arrows sit on its top edge, so the big ones reach
         // a little into the chart above. Size and colour follow the speed.
         const W0 = V.wind;
-        const every = [1, 2, 3, 4, 6].find((k) => ax.step * k >= 24) || 6; // arrows at least 24px apart
+        const every = [1, 2, 3, 4, 6].find((k) => ax.pxH * k >= 24) || 6; // arrows at least 24px apart
         const wy = cy + ch, wh = 40; // no numbers: the speeds are in the tooltip
         panelFrame(g, ax, wy, wh, () => wy + wh, [], 0);
-        txt(g, 8, wy + 21, "風", "ttl");
+        txt(pinL, 8, wy + 21, "風", "ttl");
         D.times.forEach((t, i) => {
-          if (jst(t.iso).h % every) return;
+          if (!t.gsm && jst(t.iso).h % every) return; // every GSM value (6 hours apart)
           const sp = W0.vals[i], d = windTo(p.v, i);
           if (sp == null) return;
           const cx = ax.x(i), cyA = wy + 15;
@@ -1711,23 +1800,16 @@
           }
         });
         timeLabels(g, ax, wy + wh + 20);
-        // wind colour key, under the time labels
-        let kx = ax.L, ky = wy + wh + 64;
-        const keyT = txt(g, kx, ky + 3, "色＝風速", "tick"); kx += keyT.getComputedTextLength() + 8;
-        for (const [l, c] of [["〜2", "#94a3b8"], ["2〜5", "#fde047"], ["5〜8", "#fb923c"], ["8m/s〜", "#ef4444"]]) {
-          el("path", { d: "M0,-7 L5,4 L0,1.5 L-5,4 Z", fill: c, transform: `translate(${kx + 6},${ky}) scale(1.1)` }, g);
-          const t = txt(g, kx + 15, ky + 3, l, "tick"); kx += 15 + t.getComputedTextLength() + 10;
-        }
-
-        const H = ky + 16;
+        const H = wy + wh + 48; // the wind colours are explained in the notes under the graphs
         svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
         svg.setAttribute("height", H);
         geo = { ax, H, top: TOP, panels, tipRows: (i) => {
           const t = D.times[i];
-          const rows = VARS.map((vr) => {
+          const rows = VARS.filter((vr) => vr.key !== "sun" || !t.gsm).map((vr) => {
             const v = vr.get(p.v, i, t);
             let extra = "";
             if (vr.key === "wind" && v != null) { const d = windTo(p.v, i); extra = v < 0.3 ? '<span class="ar">○</span>' : `<span class="ar" style="transform:rotate(${d.toFixed(0)}deg)">↑</span>`; }
+            if (vr.key === "precip" && t.gsm) return { color: vr.color, value: fmt(p.v.precipitation[i], 1), label: `${vr.name} mm/6h（1時間あたり ${fmt(v, 1)}）`, extra };
             return { color: vr.color, value: fmt(v, vr.dec), label: `${vr.name} ${vr.unit}`, extra };
           });
           return { head: p.name, rows };
@@ -1745,9 +1827,17 @@
         svg.setAttribute("aria-label", title + " 数値予報グラフ");
         const tip = document.createElement("div");
         tip.className = "ptg-tip hidden";
-        card.append(svg, tip);
+        const wide = document.createElement("div"); // scrolls sideways: 11 days do not fit
+        wide.className = "ptg-wide";
+        wide.appendChild(svg);
+        wide.addEventListener("scroll", () => {
+          hide(c);
+          pin(c);
+          for (const o of cards) if (o !== c && Math.abs(o.wide.scrollLeft - wide.scrollLeft) > 1) o.wide.scrollLeft = wide.scrollLeft; // all places move together
+        });
+        card.append(wide, tip);
         container.appendChild(card);
-        const c = { card, svg, tip, geo: null, hoverI: -1 };
+        const c = { card, svg, tip, wide, geo: null, hoverI: -1 };
         svg.addEventListener("pointermove", (e) => showAt(c, indexAt(c, e.clientX)));
         svg.addEventListener("pointerdown", (e) => { cards.forEach((o) => o !== c && hide(o)); showAt(c, indexAt(c, e.clientX)); });
         svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(c); });
@@ -1755,17 +1845,23 @@
           if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
             e.preventDefault();
             e.stopPropagation();
-            const start = c.hoverI >= 0 ? c.hoverI : Math.max(0, nowIndex());
+            const start = c.hoverI >= 0 ? c.hoverI : nearest(Math.max(0, nowHour()));
             showAt(c, Math.max(0, Math.min(c.geo.ax.n - 1, start + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 6 : 1))));
           } else if (e.key === "Escape") hide(c);
         });
         cards.push(c);
         return c;
       }
+      function pin(c) {
+        const x = c.wide.scrollLeft, over = c.geo ? c.geo.ax.W - c.wide.clientWidth : 0;
+        c.svg.querySelector(".pinL").setAttribute("transform", `translate(${x},0)`);
+        c.svg.querySelector(".pinR").setAttribute("transform", `translate(${Math.min(0, x - over)},0)`);
+      }
       function finishCard(c) {
         c.geo = geo;
         const cross = el("g", { class: "cross", visibility: "hidden" }, c.svg);
         el("line", { class: "crossLine", y1: geo.top, y2: geo.H - 22, stroke: "#f8fafc", "stroke-width": 1, opacity: 0.7 }, cross);
+        pin(c);
         for (const pn of geo.panels) if (pn.vals) el("circle", { class: "cdot", r: 4, fill: pn.vr.color, stroke: "var(--surface)", "stroke-width": 2 }, cross);
       }
       function showAt(c, i) {
@@ -1790,7 +1886,7 @@
         const tip = c.tip;
         tip.innerHTML = "";
         const h = document.createElement("div"); h.className = "h";
-        h.textContent = `${j.M}/${j.D}(${j.wd}) ${String(j.h).padStart(2, "0")}:00${t.ext ? " ＊" : ""} ・ ${info.head}`;
+        h.textContent = `${j.M}/${j.D}(${j.wd}) ${String(j.h).padStart(2, "0")}:00${t.ext ? " ＊" : ""} ・ ${info.head}${t.gsm ? "（GSM）" : ""}`;
         tip.appendChild(h);
         for (const r of info.rows) {
           const row = document.createElement("div"); row.className = "r";
@@ -1815,14 +1911,20 @@
       function indexAt(c, clientX) {
         const sr = c.svg.getBoundingClientRect();
         const x = ((clientX - sr.left) / sr.width) * c.geo.ax.W;
-        return Math.max(0, Math.min(c.geo.ax.n - 1, Math.round((x - c.geo.ax.L) / c.geo.ax.step)));
+        const ax = c.geo.ax;
+        let best = 0;
+        for (let i = 1; i < ax.n; i++) if (Math.abs(ax.x(i) - x) < Math.abs(ax.x(best) - x)) best = i;
+        return best;
       }
       document.addEventListener("pointerdown", (e) => { for (const c of cards) if (!c.svg.contains(e.target)) hide(c); });
 
       // container: the scrolling element; data: points.json; places: the places to draw, top to bottom
       function render(container, data, places) {
         D = data;
-        const keepY = container.scrollTop;
+        const t0 = Date.parse(D.times[0].iso);
+        hrs = D.times.map((t) => (Date.parse(t.iso) - t0) / hourMs);
+        gsm0 = D.times.findIndex((t) => t.gsm);
+        const keepY = container.scrollTop, keepX = cards.length ? cards[0].wide.scrollLeft : 0;
         container.innerHTML = "";
         cards = [];
         // a row of place names that jump to their chart
@@ -1831,10 +1933,10 @@
         const list = document.createElement("div");
         list.className = "ptg-list";
         container.append(chips, list);
-        const W = Math.max(320, Math.round(list.clientWidth));
+        const viewW = Math.max(320, Math.round(list.clientWidth) - 14); // inside the card
         for (const p of places) {
           const c = makeCard(list, p.name);
-          renderSummary(c.svg, W, p);
+          renderSummary(c.svg, viewW, p);
           finishCard(c);
           const b = document.createElement("button");
           b.className = "ptg-chip";
@@ -1847,6 +1949,8 @@
           chips.appendChild(b);
         }
         container.scrollTop = keepY;
+        if (cards.length) cards[0].wide.scrollLeft = keepX;
+        cards.forEach(pin); // again: the page scrollbar may have appeared meanwhile
       }
       return { render };
     })();
@@ -1855,6 +1959,18 @@
     // 表 (table) or グラフ (one chart per place)
     let ptView = store.get("pview") === "table" ? "table" : "graph"; // グラフ unless 表 was chosen
     document.querySelectorAll("[data-pview]").forEach((b) => b.addEventListener("click", () => { ptView = b.dataset.pview; store.set("pview", ptView); $("ptsGraph").scrollTop = 0; renderPoints(); }));
+    // the notes under the table / graphs: folded unless they were opened before
+    function foldPtNote(open) {
+      $("ptsNoteBody").classList.toggle("hidden", !open);
+      $("ptsFoldBtn").textContent = open ? "▼ 閉じる" : "▲ 説明・凡例";
+      $("ptsFoldBtn").setAttribute("aria-expanded", String(open));
+    }
+    foldPtNote(store.get("pnote") === "1");
+    $("ptsFoldBtn").addEventListener("click", () => {
+      const open = $("ptsNoteBody").classList.contains("hidden");
+      store.set("pnote", open ? "1" : "0");
+      foldPtNote(open);
+    });
     let ptgResize = 0, ptgW = window.innerWidth;
     window.addEventListener("resize", () => {
       if (window.innerWidth === ptgW) return;
@@ -1865,8 +1981,12 @@
     document.querySelectorAll("[data-ptab]").forEach((b) => b.addEventListener("click", () => { ptTab = b.dataset.ptab; store.set("ptab", ptTab); $("ptsScroll").scrollLeft = 0; $("ptsGraph").scrollTop = 0; renderPoints(); }));
     function renderPoints() {
       if (!points) return;
-      const D = points;
-      $("ptsMeta").textContent = `MSM ${D.run_jst} 初期` + (D.ext_run_jst ? `（＊は ${D.ext_run_jst} 初期の回）` : "") + ` ・ ${D.times.length}時間分`;
+      const D = joinModels(points), G = points.gsm;
+      const days = Math.round((Date.parse(D.times[D.times.length - 1].iso) - Date.parse(D.times[0].iso)) / 86400000);
+      $("ptsMeta").textContent = `MSM ${D.run_jst} 初期` + (D.ext_run_jst ? `（＊は ${D.ext_run_jst} 初期の回）` : "") + ` ・ ${points.times.length}時間分` +
+        (G ? ` → 続き GSM ${G.run_jst} 初期 ・ 約${days}日先まで` : "");
+      $("ptsNoteModel").textContent = "前半は MSM（約5km格子）を1時間ごとに表示。日射量・降水量は「その時刻までの1時間」の値（各回の最初の時刻は －）。＊はひとつ前の 00Z/12Z の回でつないだ時刻。" +
+        (G ? "紫の線から先は GSM（0.5°＝約50km格子）を6時間ごとに表示。格子が粗いので、海沿いや山ぞいでは気温などがずれ、つなぎ目で値が飛ぶことがあります。GSM の降水量は表では6時間の合計、グラフの棒と数字は1時間あたりの平均。日射量は GSM のデータにありません。" : "");
       document.querySelectorAll("[data-ptab]").forEach((b) => b.classList.toggle("primary", b.dataset.ptab === ptTab));
       document.querySelectorAll("[data-pview]").forEach((b) => b.classList.toggle("primary", b.dataset.pview === ptView));
       const pts = D.points.filter((p) => (ptTab === "major") === (p.group === "主要都市"));
@@ -1875,7 +1995,7 @@
       if (ptView === "graph") { PtGraph.render($("ptsGraph"), D, pts); return; }
       const title = (p) => {
         const same = D.points.filter((q) => q !== p && q.cell.i === p.cell.i && q.cell.j === p.cell.j).map((q) => q.name);
-        return `${p.note || p.name}: 北緯 ${p.lat.toFixed(3)}° 東経 ${p.lon.toFixed(3)}°（MSM マスの中心 北緯 ${p.cell.lat}° 東経 ${p.cell.lon}°）` + (same.length ? ` ／ 同じマス: ${same.join("・")}` : "");
+        return `${p.note || p.name}: 北緯 ${p.lat.toFixed(3)}° 東経 ${p.lon.toFixed(3)}°（マスの中心 MSM: 北緯 ${p.cell.lat}° 東経 ${p.cell.lon}°` + (p.gcell ? ` ／ GSM: 北緯 ${p.gcell.lat}° 東経 ${p.gcell.lon}°` : "") + "）" + (same.length ? ` ／ MSM で同じマス: ${same.join("・")}` : "");
       };
       let nowI = -1, bd = 3600000;
       D.times.forEach((t, i) => { const d = Math.abs(Date.parse(t.iso) - Date.now()); if (d < bd) { bd = d; nowI = i; } });
@@ -1886,11 +2006,12 @@
       let prev = null;
       D.times.forEach((t, i) => {
         const j = jstParts(t.iso);
+        if (t.gsm && !D.times[i - 1].gsm) h += `<tr class="joint"><td class="t">GSM</td><td colspan="${pts.length * PT_COLS.length}">ここから GSM（6時間ごと・降水量は6時間の合計・日射量なし）</td></tr>`;
         if (j.key !== prev) {
           h += `<tr class="day"><td class="t">${j.M}/${j.D}(${j.wd})</td><td colspan="${pts.length * PT_COLS.length}"></td></tr>`;
           prev = j.key;
         }
-        h += `<tr class="${t.ext ? "ext" : ""}${i === nowI ? " now" : ""}"><td class="t">${String(j.h).padStart(2, "0")}:00</td>` +
+        h += `<tr class="${t.gsm ? "gsm" : t.ext ? "ext" : ""}${i === nowI ? " now" : ""}"><td class="t">${String(j.h).padStart(2, "0")}:00</td>` +
           pts.map((p) => PT_COLS.map((c, k) => c.td(p.v, i, t, k === 0 ? "p0" : "")).join("")).join("") + "</tr>";
       });
       const sc = $("ptsScroll");
