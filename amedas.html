@@ -730,7 +730,7 @@ function drawCharts() {
   else setCursor(null);
 }
 
-// 全グラフ共通のカーソル（t=null なら最新値を表示）
+// 全グラフ共通のカーソル（t=null なら最新データを選んだ状態にする）
 function setCursor(t) {
   const rows = chartData.rows;
   let i = rows.length - 1;
@@ -739,12 +739,11 @@ function setCursor(t) {
     rows.forEach((r, j) => { const d = Math.abs(r.t - t); if (d < best) { best = d; i = j; } });
   }
   const time = rows[i].t;
-  const show = t !== null;
-  document.getElementById("cursor-time").textContent = (show ? "" : "最新 ") + md(time) + " " + hhmm(time);
+  document.getElementById("cursor-time").textContent = (i === rows.length - 1 ? "最新 " : "") + md(time) + " " + hhmm(time);
   for (const c of charts) {
     c.cursor.setAttribute("x1", c.x(time));
     c.cursor.setAttribute("x2", c.x(time));
-    c.cursor.setAttribute("visibility", show ? "visible" : "hidden");
+    c.cursor.setAttribute("visibility", "visible");
     for (const s of c.series) {
       let p = s.pts[i];
       // 積雪深・降雪量のように1時間ごとの項目は、近くの正時の値を使う
@@ -754,7 +753,7 @@ function setCursor(t) {
         if (near) p = near;
       }
       s.valueEl.textContent = fmtValue(c.spec, p);
-      const visible = show && p.v !== null && c.spec.type !== "arrows";
+      const visible = p.v !== null && c.spec.type !== "arrows";
       if (visible) {
         s.dot.setAttribute("cx", c.x(p.t));
         s.dot.setAttribute("cy", c.y(p.v));
