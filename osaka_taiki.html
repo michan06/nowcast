@@ -68,7 +68,7 @@
     border-bottom: 2px solid var(--accent);
     margin-bottom: 12px;
   }
-  .bar h2 { margin: 0; font-size: 1.3rem; flex: 1; }
+  .bar h2 { margin: 0; font-size: 1.3rem; flex: 1; white-space: nowrap; }
   .status { font-size: 0.85rem; }
   .status.ok { color: var(--ok); }
   .status.err { color: var(--err); }
@@ -139,6 +139,10 @@
     white-space: normal;
     padding: 6px 8px;
   }
+  td.maxmin { padding: 0 6px; font-size: 1.15rem; text-align: center; }
+  .max, .min { display: block; padding: 4px 0; }
+  .max { color: #e0543c; border-bottom: 1px solid var(--line); }
+  .min { color: #3c7be0; }
   td.wdir { text-align: center; }
   td.wdir svg { width: 26px; height: 26px; vertical-align: middle; }
   td.wdir .label { display: block; font-size: 0.7rem; color: var(--muted); }
@@ -217,6 +221,12 @@
   .results .tags { display: block; font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
   .results .info { flex: 1; min-width: 0; }
   .results li.msg { color: var(--muted); font-size: 0.85rem; justify-content: center; }
+  /* ===== 項目の選択 ===== */
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 12px; }
+  .checks label { display: flex; align-items: center; gap: 8px; padding: 8px 4px; cursor: pointer; }
+  .checks input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .checks .kn { color: var(--muted); font-size: 0.75rem; }
+
   button:disabled { opacity: 0.35; cursor: default; }
   #search {
     width: 100%; font: inherit; font-size: 1rem; padding: 8px 10px; margin-bottom: 8px;
@@ -229,6 +239,7 @@
     .panel-head { top: 0; border-radius: 0; }
     header { font-size: 1.25rem; }
     td { font-size: 1.6rem; }
+    td.maxmin { font-size: 0.95rem; }
   }
 </style>
 </head>
@@ -241,6 +252,7 @@
     <span id="updated" class="updated"></span>
     <button id="reload" type="button">更新</button>
     <button id="pick" type="button">測定局を選ぶ</button>
+    <button id="pick-items" type="button">項目を選ぶ</button>
   </div>
   <div class="wrap">
     <table>
@@ -248,7 +260,7 @@
       <tbody id="rows"></tbody>
     </table>
   </div>
-  <p class="note">測定局の行をタップすると過去24時間のグラフを表示します。「-」は欠測、空欄はその局で測っていない項目です。選んだ局のどこでも測っていない項目は、列ごと出しません。<br>
+  <p class="note">測定局の行をタップすると過去24時間のグラフを表示します。「-」は欠測、空欄はその局で測っていない項目です。選んだ局のどこでも測っていない項目は、列ごと出しません。最高・最低気温は、その日の1時間値の中での最高・最低です。<br>
     データ出典: 大阪府環境農林水産部「<a href="https://taiki.kankyo.pref.osaka.jp/">大阪府の大気情報</a>」の速報値（1時間値）を加工して作成。あとで訂正されることがあります。</p>
 </main>
 
@@ -278,6 +290,20 @@
              placeholder="局名・市区町村で絞り込み（例: 吹田、堺市、自排）">
       <ul id="results" class="results"></ul>
       <p><button id="picker-reset" type="button">初期設定に戻す</button></p>
+    </div>
+  </div>
+</div>
+
+<div id="items" class="modal" role="dialog" aria-modal="true" aria-labelledby="items-title">
+  <div class="panel">
+    <div class="panel-head">
+      <h3 id="items-title">項目を選ぶ</h3>
+      <span class="cursor-time">表とグラフに出す項目</span>
+      <button id="items-close" type="button">完了</button>
+    </div>
+    <div class="picker-body">
+      <div id="item-list"></div>
+      <p><button id="items-all" type="button">すべて選ぶ</button> <button id="items-weather" type="button">気象だけ</button></p>
     </div>
   </div>
 </div>
@@ -337,6 +363,17 @@ const ITEMS = {
   traf: { name: "交通量", unit: "台", div: 0.1, digits: 0 },
 };
 const KEYS = Object.keys(ITEMS);
+const WEATHER_KEYS = ["temp", "hum", "wd", "ws", "rain", "sr"];
+
+// 隠す項目を保存する（「出す項目」ではなく隠す方なので、項目が増えたときは最初から表示される）
+const HIDE_KEY = "osaka_taiki.hidden.v1";
+let HIDDEN = [];
+try {
+  const s = JSON.parse(localStorage.getItem(HIDE_KEY));
+  if (Array.isArray(s)) HIDDEN = s.filter(k => KEYS.includes(k));
+  if (HIDDEN.length === KEYS.length) HIDDEN = [];
+} catch (e) { /* 保存データなし・読めない */ }
+const isShown = key => !HIDDEN.includes(key);
 
 let DATA = null;          // 最後に読めたJSON
 let shownCodes = [];      // いま表に出ている局（行の data-i はこの並び）
@@ -349,8 +386,16 @@ function startMs() {
 }
 const idxToMs = i => startMs() + (i + 1) * HOUR;   // 配列の [0] が1時
 
+// i 番目の時刻までの、その日（1時〜24時）の最高・最低気温。1時間値から計算する
+function dayTemp(st, i, pick) {
+  const vals = (st.data.temp || []).slice(Math.floor(i / 24) * 24, i + 1).filter(v => v !== null);
+  return vals.length ? pick(...vals) / ITEMS.temp.div : null;
+}
+
 // 局の i 番目の時刻の値。測っていない・欠測は null
 function rawVal(st, key, i) {
+  if (key === "tmax") return dayTemp(st, i, Math.max);
+  if (key === "tmin") return dayTemp(st, i, Math.min);
   const arr = st.data[key];
   if (!arr || arr[i] === null || arr[i] === undefined) return null;
   if (key === "wd") return arr[i] === 17 ? 0 : arr[i];   // 17 は静穏
@@ -393,21 +438,26 @@ function windCell(dir, speed) {
 function render() {
   shownCodes = CODES.filter(c => DATA.stations[c]);
   const sts = shownCodes.map(c => DATA.stations[c]);
-  const keys = KEYS.filter(k => sts.some(st => st.data[k]));
+  const keys = KEYS.filter(k => isShown(k) && sts.some(st => st.data[k]));
   document.getElementById("head").innerHTML = "<th>局名</th>" + keys.map(k => {
     const it = ITEMS[k];
-    return `<th${it.full ? ` title="${it.full}"` : ""}>${it.name}${it.unit ? `<br>(${it.unit})` : ""}</th>`;
+    return `<th${it.full ? ` title="${it.full}"` : ""}>${it.name}${it.unit ? `<br>(${it.unit})` : ""}</th>` +
+      (k === "temp" ? "<th>最高<br>最低</th>" : "");
   }).join("") + "<th>時刻</th>";
 
   const last = sts.map(latestIndex);
   const newest = Math.max(...last);
   document.getElementById("rows").innerHTML = shownCodes.map((code, n) => {
     const st = sts[n], i = last[n];
+    const num = (v, digits) => v === null ? '<span class="na">-</span>' : `<span class="num">${v.toFixed(digits)}</span>`;
     const cells = keys.map(k => {
-      if (!st.data[k]) return "<td></td>";
+      if (!st.data[k]) return k === "temp" ? "<td></td><td></td>" : "<td></td>";
       const v = i < 0 ? null : rawVal(st, k, i);
       if (k === "wd") return `<td class="wdir">${windCell(v, i < 0 ? null : rawVal(st, "ws", i))}</td>`;
-      return `<td>${v === null ? '<span class="na">-</span>' : `<span class="num">${v.toFixed(ITEMS[k].digits)}</span>`}</td>`;
+      const cell = `<td>${num(v, ITEMS[k].digits)}</td>`;
+      if (k !== "temp") return cell;
+      const [hi, lo] = ["tmax", "tmin"].map(m => num(i < 0 ? null : rawVal(st, m, i), 1));
+      return cell + `<td class="maxmin"><span class="max">${hi}</span><span class="min">${lo}</span></td>`;
     }).join("");
     // ほかの局より古い値しかない局は、時刻を赤くして気づけるようにする
     const time = i < 0 ? "-" : (i < newest ? md(idxToMs(i)) + " " : "") + hhmm(idxToMs(i));
@@ -452,7 +502,10 @@ let chartCode = null;      // いまグラフを開いている局
 const one = (key, color, opt) => ({ title: ITEMS[key].full ? `${ITEMS[key].name}（${ITEMS[key].full}）` : ITEMS[key].name,
   unit: ITEMS[key].unit, digits: ITEMS[key].digits, gapMin: 70, color, series: [{ key }], ...opt });
 const CHARTS = [
-  one("temp", "#e0543c"),
+  { title: "気温", unit: "℃", digits: 1, gapMin: 70, series: [
+      { key: "temp", label: "気温" },
+      { key: "tmax", label: "日最高", dash: "6 4", item: "temp" },
+      { key: "tmin", label: "日最低", dash: "2 3", item: "temp" } ] },
   one("hum", "#1f9bb0"),
   one("ws", "#257de0", { zero: true, minMax: 3 }),
   { title: "風向", type: "arrows", series: [{ key: "wd", speedKey: "ws" }] },
@@ -544,7 +597,7 @@ function drawCharts() {
       color: spec.series.length === 1 ? spec.color : `var(--s${k + 1})`,
       pts: rows.map(r => ({ t: r.t, v: val(r.o, s.key), d: s.dirKey ? val(r.o, s.dirKey) : null,
                             sp: s.speedKey ? val(r.o, s.speedKey) : null })),
-    })).filter(s => s.pts.some(p => p.v !== null));
+    })).filter(s => isShown(s.item || s.key) && s.pts.some(p => p.v !== null));
     if (!series.length) continue; // この局で測っていない項目は出さない
 
     const H = spec.type === "arrows" ? 62 : 130;
@@ -564,7 +617,7 @@ function drawCharts() {
     const y = spec.type === "arrows" ? () => m.t + ph / 2 : v => m.t + ph - (v - y0) / (y1 - y0) * ph;
 
     // 見出し（＝凡例＋カーソル位置の値）
-    const multi = series.length > 1;
+    const multi = spec.series.length > 1; // 1項目だけ残ったときも、どの項目か分かるように名前を出す
     let head = multi || !spec.color ? `<span class="chart-name">${spec.title}</span>`
                      : `<span class="swatch" style="background:${spec.color}"></span><span class="chart-name">${spec.title}</span>`;
     for (const s of series) {
@@ -656,7 +709,7 @@ function drawCharts() {
     charts.push({ spec, series, x, y, cursor });
   }
 
-  if (!charts.length) box.innerHTML = '<div class="msg">表示できるデータがありません</div>';
+  if (!charts.length) box.innerHTML = '<div class="msg">選んだ項目のデータがありません</div>';
   else setCursor(null);
 }
 
@@ -731,7 +784,7 @@ document.getElementById("rows").addEventListener("click", ev => {
 document.getElementById("modal-close").addEventListener("click", () => closeChart(false));
 modal.addEventListener("click", ev => { if (ev.target === modal) closeChart(false); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeChart(false); });
-window.addEventListener("popstate", () => { closeChart(true); closePicker(true); });
+window.addEventListener("popstate", () => { closeChart(true); closePicker(true); closeItems(true); });
 
 // ===================== 測定局の選択 =====================
 const picker = document.getElementById("picker");
@@ -894,6 +947,54 @@ document.getElementById("picker-reset").addEventListener("click", () => {
   renderPicked();
   renderResults();
 });
+// ===================== 項目の選択 =====================
+const itemsModal = document.getElementById("items");
+function renderItems() {
+  const group = (title, keys) => `<h4>${title}</h4><div class="checks">` + keys.map(k => {
+    const it = ITEMS[k], on = isShown(k);
+    // 全部外すと表が空になるので、最後の1つは外せないようにする
+    const lock = on && HIDDEN.length === KEYS.length - 1;
+    return `<label><input type="checkbox" value="${k}" ${on ? "checked" : ""} ${lock ? "disabled" : ""}>
+      <span>${it.name}${k === "temp" ? "（最高・最低も）" : ""} <span class="kn">${it.full || ""}</span></span></label>`;
+  }).join("") + "</div>";
+  document.getElementById("item-list").innerHTML =
+    group("気象", WEATHER_KEYS) + group("大気・交通", KEYS.filter(k => !WEATHER_KEYS.includes(k)));
+}
+function setHidden(keys) {
+  HIDDEN = keys;
+  try { localStorage.setItem(HIDE_KEY, JSON.stringify(HIDDEN)); } catch (e) { /* 保存できなくても表示は続ける */ }
+  if (DATA) render();
+}
+function openItems() {
+  itemsModal.classList.add("open");
+  document.body.style.overflow = "hidden";
+  history.pushState({ items: true }, "");
+  renderItems();
+}
+function closeItems(fromPopState) {
+  if (!itemsModal.classList.contains("open")) return;
+  itemsModal.classList.remove("open");
+  document.body.style.overflow = "";
+  if (!fromPopState && history.state && history.state.items) history.back();
+}
+document.getElementById("pick-items").addEventListener("click", openItems);
+document.getElementById("items-close").addEventListener("click", () => closeItems(false));
+itemsModal.addEventListener("click", ev => { if (ev.target === itemsModal) closeItems(false); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeItems(false); });
+document.getElementById("item-list").addEventListener("change", ev => {
+  const k = ev.target.value;
+  setHidden(ev.target.checked ? HIDDEN.filter(h => h !== k) : [...HIDDEN, k]);
+  // 作り直すとキーボードの位置が失われるので、外せるかどうかだけ付け直す
+  const boxes = [...document.querySelectorAll("#item-list input")];
+  const on = boxes.filter(b => b.checked);
+  boxes.forEach(b => { b.disabled = on.length === 1 && b.checked; });
+});
+document.getElementById("items-all").addEventListener("click", () => { setHidden([]); renderItems(); });
+document.getElementById("items-weather").addEventListener("click", () => {
+  setHidden(KEYS.filter(k => !WEATHER_KEYS.includes(k)));
+  renderItems();
+});
+
 let resizeTimer;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);

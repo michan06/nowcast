@@ -25,4 +25,5 @@ paths:
 ## ページ
 - グラフ・並べ替えなどは `amedas.html` から写したもの。共通の不具合は両方直す
 - JSONの値はサイトの整数のまま。`ITEMS` の `div` で割って単位を合わせる
-- 選んだ局は localStorage（キー `osaka_taiki.stations.v1`）に保存
+- 選んだ局は localStorage（キー `osaka_taiki.stations.v1`）に保存。隠した項目は `osaka_taiki.hidden.v1` に保存し、表とグラフの両方に効く
+- 日最高・日最低気温はサイトに無いので、その日の1時間値から計算する（瞬間の最高・最低とは少しずれる）
