@@ -1,0 +1,29 @@
+# 「大阪府の大気情報」の速報値を毎時取ってきて、osaka-data ブランチに上書きで置く（osaka_taiki.html が読む）
+name: osaka-taiki
+
+on:
+  schedule:
+    - cron: "20 * * * *"   # サイトの更新が毎時10分ごろなので、その少しあと
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: osaka-taiki
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/fetch_osaka_taiki.mjs osaka_taiki.json
+      - name: osaka-data ブランチを上書き（親のないコミットにして履歴を増やさない）
+        run: |
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          blob=$(git hash-object -w osaka_taiki.json)
+          tree=$(printf '100644 blob %s\tosaka_taiki.json\n' "$blob" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Osaka air data")
+          git push --force origin "$commit:refs/heads/osaka-data"

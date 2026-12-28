@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大阪府の大気データ</title>
+<!-- 数字用フォント（数字の幅がそろう） -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400..700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #333;
+    --muted: #666;
+    --line: #e5e5e5;
+    --head-bg: #f5f5f7;
+    --row-hover: #fafafa;
+    --region-bg: #eef0fb;
+    --accent: #667eea;
+    --ok: #2e8b57;
+    --err: #d33;
+    /* 複数項目のグラフの色（色覚多様性に配慮した順番で使う） */
+    --s1: #257de0;
+    --s2: #f47230;
+    --s3: #00b894;
+    --s4: #f2a600;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c22;
+      --fg: #e6e6e6;
+      --muted: #9a9aa5;
+      --line: #33343d;
+      --head-bg: #24252d;
+      --row-hover: #22232a;
+      --region-bg: #2a2c3a;
+      --ok: #5fd08f;
+      --err: #ff6b6b;
+      --s1: #338ced;
+      --s2: #e76624;
+      --s3: #00a888;
+      --s4: #d28e05;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    font-weight: 500;
+  }
+  header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff;
+    padding: 14px 16px;
+    font-size: 1.6rem;
+    font-weight: bold;
+  }
+  main { padding: 0 8px 24px; }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 12px 0 8px;
+    border-bottom: 2px solid var(--accent);
+    margin-bottom: 12px;
+  }
+  .bar h2 { margin: 0; font-size: 1.3rem; flex: 1; }
+  .status { font-size: 0.85rem; }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--err); }
+  .updated { font-size: 0.85rem; color: var(--muted); }
+  button {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 4px 12px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 760px;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    background: var(--head-bg);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 10px 6px;
+    white-space: nowrap;
+    text-align: center;
+    border-bottom: 2px solid var(--line);
+  }
+  td {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    font-size: 1.9rem;
+    white-space: nowrap;
+  }
+  tbody tr.data:hover { background: var(--row-hover); }
+  /* 表の数値は横幅そのままで縦だけ1.2倍に伸ばす */
+  td .num { display: inline-block; transform: scaleY(1.2); }
+  /* 数字は幅のそろったフォントで（日本語フォントは数字の幅がそろわないことがある） */
+  td .num, td.time, .chart-title .value, .updated, .panel-head .cursor-time {
+    font-family: "Roboto Condensed", "Segoe UI", -apple-system, sans-serif;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+  /* 局名列は横スクロールしても固定 */
+  th:first-child, td.name {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
+    z-index: 1;
+  }
+  th:first-child { background: var(--head-bg); }
+  td.name {
+    text-align: center;
+    font-size: 0.95rem;
+    font-weight: bold;
+    writing-mode: vertical-rl;
+    letter-spacing: 0.05em;
+    width: 44px;
+    height: 8.4em;   /* 長い局名は2行に折り返す */
+    white-space: normal;
+    padding: 6px 8px;
+  }
+  td.wdir { text-align: center; }
+  td.wdir svg { width: 26px; height: 26px; vertical-align: middle; }
+  td.wdir .label { display: block; font-size: 0.7rem; color: var(--muted); }
+  td.time { font-size: 0.9rem; color: var(--muted); }
+  td.time.old { color: var(--err); }
+  .na { color: var(--muted); }
+  .note { font-size: 0.75rem; color: var(--muted); margin-top: 10px; }
+  .note a { color: var(--accent); }
+  tbody tr.data { cursor: pointer; }
+  tbody tr.data:hover td.name { color: var(--accent); }
+
+  /* ===== グラフ表示（モーダル） ===== */
+  .modal {
+    position: fixed; inset: 0; z-index: 10;
+    background: rgba(0, 0, 0, 0.45);
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 24px 16px; overflow-y: auto;
+  }
+  .modal.open { display: flex; }
+  .panel {
+    background: var(--bg); color: var(--fg);
+    width: 100%; max-width: 820px;
+    border-radius: 10px; padding: 0 0 12px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  }
+  .panel-head {
+    display: flex; align-items: baseline; gap: 12px;
+    padding: 12px 16px; border-bottom: 2px solid var(--accent);
+    position: sticky; top: -24px; background: var(--bg); border-radius: 10px 10px 0 0; z-index: 2;
+  }
+  .panel-head h3 { margin: 0; font-size: 1.25rem; }
+  .panel-head .cursor-time { color: var(--muted); font-size: 0.9rem; flex: 1; }
+  .panel-head button { font-size: 1rem; padding: 2px 12px; }
+  .charts { padding: 4px 16px; }
+  .chart { margin-top: 14px; }
+  .chart-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 0.85rem; color: var(--muted); }
+  .chart-title .chart-name { color: var(--fg); font-weight: 600; margin-right: 4px; }
+  .chart-title .item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+  .chart-title .sw { align-self: center; }
+  .chart-title .wlegend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 0.75rem; margin-left: auto; }
+  .chart-title .wlegend .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 3px; }
+  .chart-title .wlegend .item { align-items: center; gap: 0; }
+  .chart-title .swatch { width: 10px; height: 10px; border-radius: 2px; align-self: center; }
+  .chart-title .value { font-size: 1.15rem; font-weight: bold; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .chart svg.plot { display: block; width: 100%; touch-action: pan-y; }
+  .chart svg.plot text { font-weight: 600; fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart .dot { stroke: var(--bg); stroke-width: 2; }
+  .charts .msg { padding: 30px 0; text-align: center; color: var(--muted); }
+
+  /* ===== 測定局の選択 ===== */
+  .picker-body { padding: 4px 16px; }
+  .picker-body h4 { margin: 16px 0 6px; font-size: 0.9rem; color: var(--muted); }
+  .picked, .results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+  .picked li, .results li {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 10px; border-bottom: 1px solid var(--line);
+  }
+  .picked li:last-child, .results li:last-child { border-bottom: 0; }
+  .picked .nm, .results .nm { font-weight: bold; }
+  .picked .pf, .results .pf { color: var(--muted); font-size: 0.8rem; flex: 1; }
+  .picked button { padding: 2px 9px; }
+  .picked .handle {
+    cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+    font-size: 1.3rem; line-height: 1; color: var(--muted);
+    padding: 4px 8px; margin: -4px 0 -4px -6px; border-radius: 4px;
+  }
+  .picked .handle:focus-visible { outline: 2px solid var(--accent); }
+  .picked li.dragging {
+    background: var(--region-bg); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    position: relative; z-index: 1;
+  }
+  .picked li.dragging .handle { cursor: grabbing; color: var(--accent); }
+  .results .kn { color: var(--muted); font-size: 0.75rem; }
+  .results .tags { display: block; font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
+  .results .info { flex: 1; min-width: 0; }
+  .results li.msg { color: var(--muted); font-size: 0.85rem; justify-content: center; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  #search {
+    width: 100%; font: inherit; font-size: 1rem; padding: 8px 10px; margin-bottom: 8px;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg);
+  }
+
+  @media (max-width: 600px) {
+    .modal { padding: 0; }
+    .panel { border-radius: 0; min-height: 100%; }
+    .panel-head { top: 0; border-radius: 0; }
+    header { font-size: 1.25rem; }
+    td { font-size: 1.6rem; }
+  }
+</style>
+</head>
+<body>
+<header>🏭 大阪府の大気データ</header>
+<main>
+  <div class="bar">
+    <h2>最新データ</h2>
+    <span id="status" class="status">取得中…</span>
+    <span id="updated" class="updated"></span>
+    <button id="reload" type="button">更新</button>
+    <button id="pick" type="button">測定局を選ぶ</button>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <p class="note">測定局の行をタップすると過去24時間のグラフを表示します。「-」は欠測、空欄はその局で測っていない項目です。選んだ局のどこでも測っていない項目は、列ごと出しません。<br>
+    データ出典: 大阪府環境農林水産部「<a href="https://taiki.kankyo.pref.osaka.jp/">大阪府の大気情報</a>」の速報値（1時間値）を加工して作成。あとで訂正されることがあります。</p>
+</main>
+
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="panel">
+    <div class="panel-head">
+      <h3 id="modal-title"></h3>
+      <span id="cursor-time" class="cursor-time"></span>
+      <button id="modal-close" type="button" aria-label="閉じる">✕</button>
+    </div>
+    <div id="charts" class="charts"></div>
+  </div>
+</div>
+
+<div id="picker" class="modal" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+  <div class="panel">
+    <div class="panel-head">
+      <h3 id="picker-title">測定局を選ぶ</h3>
+      <span class="cursor-time"></span>
+      <button id="picker-close" type="button">完了</button>
+    </div>
+    <div class="picker-body">
+      <h4>表示中の測定局</h4>
+      <ol id="picked" class="picked"></ol>
+      <h4>測定局を追加</h4>
+      <input id="search" type="search" autocomplete="off"
+             placeholder="局名・市区町村で絞り込み（例: 吹田、堺市、自排）">
+      <ul id="results" class="results"></ul>
+      <p><button id="picker-reset" type="button">初期設定に戻す</button></p>
+    </div>
+  </div>
+</div>
+
+<script>
+// データは GitHub Actions（.github/workflows/osaka-taiki.yml）が毎時 osaka-data ブランチに置く。
+// 大阪府のサイトはCORSを許可していないので、ブラウザから直接は読めない。
+const DATA_URL = "https://raw.githubusercontent.com/michan06/nowcast/osaka-data/osaka_taiki.json";
+const REFRESH_MS = 5 * 60 * 1000;
+const HOUR = 3600000;
+
+// 初期の測定局（局番号）
+const DEFAULT_CODES = ["0703", "0701", "0705", "0753"];
+// サイトの局名だけでは場所が分かりにくい局の補足
+const ALIAS = { "0703": "北消防署" };
+
+// 選んだ測定局はこの端末のブラウザに保存する（保存できない環境では初期の局を使う）
+const STORE_KEY = "osaka_taiki.stations.v1";
+function loadCodes() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (Array.isArray(s) && s.length && s.every(c => /^\d{4}$/.test(c))) return s;
+  } catch (e) { /* 保存データなし・読めない */ }
+  return DEFAULT_CODES.slice();
+}
+function saveCodes() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(CODES)); } catch (e) { /* 保存できなくても表示は続ける */ }
+}
+let CODES = loadCodes();
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+const DIRS = ["静穏", "北北東", "北東", "東北東", "東", "東南東", "南東", "南南東",
+              "南", "南南西", "南西", "西南西", "西", "西北西", "北西", "北北西", "北"];
+
+// 項目。div は「サイトの整数 ÷ div ＝ unit での値」（例: 気温は 0.1℃ 単位なので 10）
+const ITEMS = {
+  temp: { name: "気温", unit: "℃", div: 10, digits: 1 },
+  hum:  { name: "湿度", unit: "%", div: 1, digits: 0 },
+  wd:   { name: "風向", unit: "", div: 1, digits: 0 },
+  ws:   { name: "風速", unit: "m/s", div: 10, digits: 1 },
+  rain: { name: "雨量", unit: "mm", div: 10, digits: 1 },
+  sr:   { name: "日射量", unit: "MJ/m²", div: 100, digits: 2 },
+  pm25: { name: "PM2.5", unit: "μg/m³", div: 1, digits: 0 },
+  spm:  { name: "SPM", full: "浮遊粒子状物質", unit: "μg/m³", div: 1, digits: 0 },
+  ox:   { name: "Ox", full: "光化学オキシダント", unit: "ppb", div: 1, digits: 0 },
+  no:   { name: "NO", full: "一酸化窒素", unit: "ppb", div: 1, digits: 0 },
+  no2:  { name: "NO₂", full: "二酸化窒素", unit: "ppb", div: 1, digits: 0 },
+  nox:  { name: "NOx", full: "窒素酸化物", unit: "ppb", div: 1, digits: 0 },
+  so2:  { name: "SO₂", full: "二酸化硫黄", unit: "ppb", div: 1, digits: 0 },
+  co:   { name: "CO", full: "一酸化炭素", unit: "ppm", div: 10, digits: 1 },
+  ch4:  { name: "CH₄", full: "メタン", unit: "ppmC", div: 100, digits: 2 },
+  nmhc: { name: "NMHC", full: "非メタン炭化水素", unit: "ppmC", div: 100, digits: 2 },
+  thc:  { name: "THC", full: "全炭化水素", unit: "ppmC", div: 100, digits: 2 },
+  traf: { name: "交通量", unit: "台", div: 0.1, digits: 0 },
+};
+const KEYS = Object.keys(ITEMS);
+
+let DATA = null;          // 最後に読めたJSON
+let shownCodes = [];      // いま表に出ている局（行の data-i はこの並び）
+let updateSeq = 0;        // 古い更新の結果で上書きしないための番号
+
+// 時刻は「日本時間をUTCとみなした」ミリ秒で扱う（端末のタイムゾーンに左右されないように）
+function startMs() {
+  const s = DATA.start;
+  return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+}
+const idxToMs = i => startMs() + (i + 1) * HOUR;   // 配列の [0] が1時
+
+// 局の i 番目の時刻の値。測っていない・欠測は null
+function rawVal(st, key, i) {
+  const arr = st.data[key];
+  if (!arr || arr[i] === null || arr[i] === undefined) return null;
+  if (key === "wd") return arr[i] === 17 ? 0 : arr[i];   // 17 は静穏
+  return arr[i] / ITEMS[key].div;
+}
+// 何か1つでも値がある、いちばん新しい時刻の番号（なければ -1）
+function latestIndex(st) {
+  let last = -1;
+  for (const arr of Object.values(st.data)) {
+    for (let i = arr.length - 1; i > last; i--) if (arr[i] !== null) { last = i; break; }
+  }
+  return last;
+}
+function dispName(code, st) {
+  return ALIAS[code] ? `${st.name}（${ALIAS[code]}）` : st.name;
+}
+
+// 風速による矢印の色（表とグラフで共通）
+const WIND_COLORS = [
+  { max: 2, color: "#3c8ce0", label: "2未満" },
+  { max: 5, color: "#34c759", label: "2〜5" },
+  { max: 10, color: "#ff9f0a", label: "5〜10" },
+  { max: Infinity, color: "#ff3b30", label: "10以上" },
+];
+function windColor(speed) {
+  return speed === null ? "#888" : WIND_COLORS.find(w => speed < w.max).color;
+}
+const ARROW_PATH = "M12 2 L19 21 L12 16 L5 21 Z";   // 24×24 の中で上向きの矢印
+
+function windCell(dir, speed) {
+  if (dir === null) return '<span class="na">-</span>';
+  if (dir === 0) return '<span class="label">静穏</span>';
+  // 矢印は風が吹いていく方向を指す（北風なら下向き）
+  const rot = dir * 22.5 + 180;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(${rot} 12 12)">` +
+         `<path d="${ARROW_PATH}" fill="${windColor(speed)}"/></g></svg>` +
+         `<span class="label">${DIRS[dir]}</span>`;
+}
+
+function render() {
+  shownCodes = CODES.filter(c => DATA.stations[c]);
+  const sts = shownCodes.map(c => DATA.stations[c]);
+  const keys = KEYS.filter(k => sts.some(st => st.data[k]));
+  document.getElementById("head").innerHTML = "<th>局名</th>" + keys.map(k => {
+    const it = ITEMS[k];
+    return `<th${it.full ? ` title="${it.full}"` : ""}>${it.name}${it.unit ? `<br>(${it.unit})` : ""}</th>`;
+  }).join("") + "<th>時刻</th>";
+
+  const last = sts.map(latestIndex);
+  const newest = Math.max(...last);
+  document.getElementById("rows").innerHTML = shownCodes.map((code, n) => {
+    const st = sts[n], i = last[n];
+    const cells = keys.map(k => {
+      if (!st.data[k]) return "<td></td>";
+      const v = i < 0 ? null : rawVal(st, k, i);
+      if (k === "wd") return `<td class="wdir">${windCell(v, i < 0 ? null : rawVal(st, "ws", i))}</td>`;
+      return `<td>${v === null ? '<span class="na">-</span>' : `<span class="num">${v.toFixed(ITEMS[k].digits)}</span>`}</td>`;
+    }).join("");
+    // ほかの局より古い値しかない局は、時刻を赤くして気づけるようにする
+    const time = i < 0 ? "-" : (i < newest ? md(idxToMs(i)) + " " : "") + hhmm(idxToMs(i));
+    return `<tr class="data" data-i="${n}" title="クリックで過去24時間のグラフ">
+      <td class="name">${esc(dispName(code, st))}</td>${cells}
+      <td class="time${i < newest ? " old" : ""}">${time}</td></tr>`;
+  }).join("");
+}
+
+async function update() {
+  const seq = ++updateSeq;
+  const status = document.getElementById("status");
+  status.textContent = "取得中…";
+  status.className = "status";
+  try {
+    const res = await fetch(DATA_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error(`${res.status} ${DATA_URL}`);
+    const d = await res.json();
+    if (seq !== updateSeq) return; // もっと新しい更新が始まっている
+    const changed = !DATA || d.generated !== DATA.generated;
+    DATA = d;
+    if (changed) { render(); refreshChart(); }
+    const age = Date.now() - Date.parse(d.generated);
+    status.textContent = age > 3 * HOUR ? `データが古い（${Math.floor(age / HOUR)}時間前）` : "取得成功";
+    status.className = age > 3 * HOUR ? "status err" : "status ok";
+    document.getElementById("updated").textContent = "データ取得: " +
+      new Date(d.generated).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  } catch (e) {
+    console.error(e);
+    if (seq !== updateSeq) return;
+    status.textContent = "取得エラー";
+    status.className = "status err";
+  }
+}
+
+// ===================== 過去24時間グラフ =====================
+let chartCode = null;      // いまグラフを開いている局
+
+// グラフの定義（単位が同じで比べたい項目は1つのグラフにまとめる）
+// 1項目だけのグラフは color を使い、複数項目のグラフは --s1〜--s4 の色を順番に使う
+// 1時間値なので、70分以上空いたら線を切る（gapMin）
+const one = (key, color, opt) => ({ title: ITEMS[key].full ? `${ITEMS[key].name}（${ITEMS[key].full}）` : ITEMS[key].name,
+  unit: ITEMS[key].unit, digits: ITEMS[key].digits, gapMin: 70, color, series: [{ key }], ...opt });
+const CHARTS = [
+  one("temp", "#e0543c"),
+  one("hum", "#1f9bb0"),
+  one("ws", "#257de0", { zero: true, minMax: 3 }),
+  { title: "風向", type: "arrows", series: [{ key: "wd", speedKey: "ws" }] },
+  one("rain", "#3c7be0", { type: "bar", zero: true, minMax: 1 }),
+  one("sr", "#e0a21c", { type: "bar", zero: true, minMax: 1 }),
+  { title: "粒子状物質", unit: "μg/m³", digits: 0, zero: true, minMax: 20, gapMin: 70, series: [
+      { key: "pm25", label: "PM2.5" }, { key: "spm", label: "SPM", dash: "6 4" } ] },
+  one("ox", "#7d5bd6", { zero: true, minMax: 40 }),
+  { title: "窒素酸化物", unit: "ppb", digits: 0, zero: true, minMax: 20, gapMin: 70, series: [
+      { key: "no", label: "NO" }, { key: "no2", label: "NO₂", dash: "6 4" }, { key: "nox", label: "NOx", dash: "2 3" } ] },
+  one("so2", "#c98a0a", { zero: true, minMax: 10 }),
+  one("co", "#8a6d5b", { zero: true, minMax: 1 }),
+  { title: "炭化水素", unit: "ppmC", digits: 2, gapMin: 70, fine: true, series: [
+      { key: "ch4", label: "メタン" }, { key: "thc", label: "全炭化水素", dash: "6 4" } ] },
+  one("nmhc", "#00a888", { zero: true, minMax: 0.2 }),
+  one("traf", "#667eea", { type: "bar", zero: true, minMax: 100 }),
+];
+const val = (o, key) => rawVal(o.st, key, o.i);
+
+function hhmm(ms) {
+  const d = new Date(ms);
+  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+// ミリ秒 → "12/8"（月/日）
+function md(ms) {
+  const d = new Date(ms);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}
+
+// 最新の時刻から24時間分
+function buildChartData(st) {
+  const last = latestIndex(st);
+  if (last < 0) return null;
+  const end = idxToMs(last), start = end - 24 * HOUR;
+  const rows = [];
+  for (let i = Math.max(0, last - 24); i <= last; i++) rows.push({ t: idxToMs(i), o: { st, i } });
+  return { start, end, rows };
+}
+
+// 見やすい目盛り（1, 2, 5 × 10^n）
+function niceTicks(min, max, count = 4) {
+  const raw = (max - min) / count || 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(+v.toFixed(10));
+  return ticks;
+}
+
+let charts = [];
+let chartData = null;
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) if (attrs[k] !== null) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+// 凡例用の小さな線（色＋線種）
+function swatchSvg(s) {
+  return `<svg class="sw" width="20" height="10" aria-hidden="true"><line x1="1" y1="5" x2="19" y2="5" ` +
+         `style="stroke:${s.color}" stroke-width="2.5"${s.dash ? ` stroke-dasharray="${s.dash}"` : ""}/></svg>`;
+}
+
+function fmtValue(spec, p) {
+  if (!p || p.v === null) return "-";
+  if (spec.type === "arrows") return DIRS[p.v];
+  let s = Number(p.v).toFixed(spec.digits);
+  if (p.d) s += `（${DIRS[p.d]}）`;
+  return s;
+}
+
+function drawCharts() {
+  const box = document.getElementById("charts");
+  box.innerHTML = "";
+  charts = [];
+  const { start, end, rows } = chartData;
+  const W = Math.max(280, box.clientWidth - 32);
+  const m = { l: 44, r: 10, t: 8, b: 22 };
+  const pw = W - m.l - m.r;
+  const x = t => m.l + (t - start) / (end - start) * pw;
+
+  for (const spec of CHARTS) {
+    // 色は元の並び順で決める（局によって項目が欠けても色が入れ替わらないように）
+    const series = spec.series.map((s, k) => ({
+      ...s,
+      color: spec.series.length === 1 ? spec.color : `var(--s${k + 1})`,
+      pts: rows.map(r => ({ t: r.t, v: val(r.o, s.key), d: s.dirKey ? val(r.o, s.dirKey) : null,
+                            sp: s.speedKey ? val(r.o, s.speedKey) : null })),
+    })).filter(s => s.pts.some(p => p.v !== null));
+    if (!series.length) continue; // この局で測っていない項目は出さない
+
+    const H = spec.type === "arrows" ? 62 : 130;
+    const ph = H - m.t - m.b;
+    let ticks;
+    if (spec.type === "arrows") {
+      ticks = [];
+    } else {
+      const vals = series.flatMap(s => s.pts.map(p => p.v)).filter(v => v !== null);
+      let lo = Math.min(...vals), hi = Math.max(...vals);
+      if (spec.zero) lo = Math.min(0, lo);
+      if (spec.minMax) hi = Math.max(hi, spec.minMax);
+      if (hi - lo < 2 && !spec.zero && !spec.fine) { lo -= 1; hi += 1; }
+      ticks = niceTicks(lo, hi);
+    }
+    const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+    const y = spec.type === "arrows" ? () => m.t + ph / 2 : v => m.t + ph - (v - y0) / (y1 - y0) * ph;
+
+    // 見出し（＝凡例＋カーソル位置の値）
+    const multi = series.length > 1;
+    let head = multi || !spec.color ? `<span class="chart-name">${spec.title}</span>`
+                     : `<span class="swatch" style="background:${spec.color}"></span><span class="chart-name">${spec.title}</span>`;
+    for (const s of series) {
+      head += `<span class="item">${multi ? swatchSvg(s) + `<span>${s.label}</span>` : ""}<span class="value"></span></span>`;
+    }
+    if (spec.unit) head += `<span class="unit">${spec.unit}</span>`;
+    if (spec.type === "arrows") {
+      // 矢印の色の凡例（風速）
+      head += `<span class="wlegend">色＝風速(m/s):` + WIND_COLORS.map(w =>
+        `<span class="item"><span class="swatch" style="background:${w.color}"></span>${w.label}</span>`).join("") + `</span>`;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "chart";
+    wrap.innerHTML = `<div class="chart-title">${head}</div>`;
+    const svg = el("svg", { class: "plot", viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `${spec.title}の過去24時間グラフ` });
+    wrap.appendChild(svg);
+    box.appendChild(wrap);
+    wrap.querySelectorAll(".item .value").forEach((v, k) => { series[k].valueEl = v; });
+
+    // 横の目盛り線と数値
+    for (const tv of ticks) {
+      el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(tv), y2: y(tv) }, svg);
+      el("text", { x: m.l - 6, y: y(tv) + 4, "text-anchor": "end" }, svg).textContent =
+        tv;
+    }
+    // 時刻の目盛り（3時間ごと）。0時のところは日付を出して、日の変わり目が分かるようにする
+    const firstTick = Math.ceil(start / 10800000) * 10800000;
+    for (let t = firstTick; t <= end; t += 10800000) {
+      const h = new Date(t).getUTCHours();
+      el("text", { x: x(t), y: H - 6, "text-anchor": "middle", "font-weight": h === 0 ? "bold" : null }, svg).textContent =
+        h === 0 ? md(t) : h + "時";
+    }
+
+    for (const s of series) {
+      if (spec.type === "bar") {
+        const bw = Math.max(1, pw / 24 - 3);
+        for (const p of s.pts) {
+          if (!p.v || p.t <= start) continue; // 1時間値は「その時刻までの1時間」なので、棒は時刻の左側に描く
+          const top = y(p.v), h = y(y0) - top;
+          el("rect", { x: x(p.t) - bw - 1.5, y: top, width: bw, height: Math.max(h, 1), rx: Math.min(2, bw / 2), style: `fill:${s.color}` }, svg);
+        }
+      } else if (spec.type === "arrows") {
+        // 1時間ごと（正時）の風向を矢印で並べる。矢印は風が吹いていく方向を指す
+        const size = Math.min(18, pw / 24 * 1.3); // 矢印は細いので間隔より少し大きくても重ならない
+        const cy = y();
+        el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: m.t + ph, y2: m.t + ph }, svg);
+        for (const p of s.pts) {
+          if (p.t % 3600000 !== 0 || p.v === null) continue;
+          if (p.v === 0) { // 静穏
+            el("circle", { cx: x(p.t), cy, r: 2.5, fill: "none", stroke: "#888", "stroke-width": 1.5 }, svg);
+            continue;
+          }
+          const g = el("g", { transform: `translate(${x(p.t) - size / 2} ${cy - size / 2}) scale(${size / 24}) rotate(${p.v * 22.5 + 180} 12 12)` }, svg);
+          el("path", { d: ARROW_PATH, fill: windColor(p.sp) }, g);
+        }
+      } else {
+        // 欠測や時間の空きがあるところは線を切る
+        const gap = (spec.gapMin || 15) * 60000;
+        let d = "", prev = null;
+        for (const p of s.pts) {
+          if (p.v === null) continue;
+          // 前後が欠測の1点だけでも見えるように、線の始まりに長さ0の線（h0）を付ける
+          const join = prev && p.t - prev.t <= gap;
+          d += (join ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p.v).toFixed(1) + (join ? "" : "h0");
+          prev = p;
+        }
+        const attrs = { d, fill: "none", style: `stroke:${s.color}`, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": s.dash ? "butt" : "round" };
+        if (s.dash) attrs["stroke-dasharray"] = s.dash;
+        el("path", attrs, svg);
+      }
+    }
+
+    const cursor = el("line", { class: "cursor", y1: m.t, y2: m.t + ph, visibility: "hidden" }, svg);
+    for (const s of series) {
+      s.dot = el("circle", { class: "dot", r: 4.5, style: `fill:${s.color}`, visibility: "hidden" }, svg);
+    }
+    // 当たり判定用の透明な面
+    const hit = el("rect", { x: m.l, y: 0, width: pw, height: H, fill: "transparent" }, svg);
+    const move = ev => {
+      const r = svg.getBoundingClientRect();
+      const px = (ev.clientX - r.left) * (W / r.width);
+      setCursor(start + (px - m.l) / pw * (end - start));
+    };
+    hit.addEventListener("pointermove", move);
+    hit.addEventListener("pointerdown", move);
+    hit.addEventListener("pointerleave", ev => { if (ev.pointerType === "mouse") setCursor(null); });
+
+    charts.push({ spec, series, x, y, cursor });
+  }
+
+  if (!charts.length) box.innerHTML = '<div class="msg">表示できるデータがありません</div>';
+  else setCursor(null);
+}
+
+// 全グラフ共通のカーソル（t=null なら最新データを選んだ状態にする）
+function setCursor(t) {
+  const rows = chartData.rows;
+  let i = rows.length - 1;
+  if (t !== null) {
+    let best = Infinity;
+    rows.forEach((r, j) => { const d = Math.abs(r.t - t); if (d < best) { best = d; i = j; } });
+  }
+  const time = rows[i].t;
+  document.getElementById("cursor-time").textContent = (i === rows.length - 1 ? "最新 " : "") + md(time) + " " + hhmm(time);
+  for (const c of charts) {
+    c.cursor.setAttribute("x1", c.x(time));
+    c.cursor.setAttribute("x2", c.x(time));
+    c.cursor.setAttribute("visibility", "visible");
+    for (const s of c.series) {
+      let p = s.pts[i];
+      // 積雪深・降雪量のように1時間ごとの項目は、近くの正時の値を使う
+      if (p.v === null && c.spec.gapMin) {
+        const near = s.pts.filter(q => q.v !== null && Math.abs(q.t - time) <= c.spec.gapMin * 30000)
+                          .sort((a, b) => Math.abs(a.t - time) - Math.abs(b.t - time))[0];
+        if (near) p = near;
+      }
+      s.valueEl.textContent = fmtValue(c.spec, p);
+      const visible = p.v !== null && c.spec.type !== "arrows";
+      if (visible) {
+        s.dot.setAttribute("cx", c.x(p.t));
+        s.dot.setAttribute("cy", c.y(p.v));
+      }
+      s.dot.setAttribute("visibility", visible ? "visible" : "hidden");
+    }
+  }
+}
+
+const modal = document.getElementById("modal");
+function showChart() {
+  const st = DATA && DATA.stations[chartCode];
+  chartData = st ? buildChartData(st) : null;
+  if (chartData) drawCharts();
+  else document.getElementById("charts").innerHTML = '<div class="msg">表示できるデータがありません</div>';
+}
+function openChart(i) {
+  const code = shownCodes[i];
+  if (!code) return;
+  chartCode = code;
+  const st = DATA.stations[code];
+  document.getElementById("modal-title").textContent = `${dispName(code, st)} 過去24時間`;
+  document.getElementById("cursor-time").textContent = "";
+  modal.classList.add("open");
+  document.body.style.overflow = "hidden";
+  history.pushState({ chart: true }, ""); // スマホの「戻る」で閉じられるように
+  showChart();
+}
+// 新しいデータが来たときに呼ぶ
+function refreshChart() {
+  if (chartCode && modal.classList.contains("open")) showChart();
+}
+function closeChart(fromPopState) {
+  if (!modal.classList.contains("open")) return;
+  chartCode = null;
+  modal.classList.remove("open");
+  document.body.style.overflow = "";
+  if (!fromPopState && history.state && history.state.chart) history.back();
+}
+
+document.getElementById("rows").addEventListener("click", ev => {
+  const tr = ev.target.closest("tr.data");
+  if (tr) openChart(+tr.dataset.i);
+});
+document.getElementById("modal-close").addEventListener("click", () => closeChart(false));
+modal.addEventListener("click", ev => { if (ev.target === modal) closeChart(false); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeChart(false); });
+window.addEventListener("popstate", () => { closeChart(true); closePicker(true); });
+
+// ===================== 測定局の選択 =====================
+const picker = document.getElementById("picker");
+const searchEl = document.getElementById("search");
+let pickerDirty = false;
+
+// 全角・半角、大文字・小文字、空白の違いを無視して検索する
+const norm = s => String(s).normalize("NFKC").toLowerCase().replace(/\s/g, "");
+
+function renderPicked() {
+  const n = CODES.length;
+  document.getElementById("picked").innerHTML = CODES.map((code, i) => {
+    const st = DATA.stations[code];
+    const name = st ? dispName(code, st) : `局番号 ${code}`;
+    return `<li data-i="${i}"><span class="handle" tabindex="0" role="button"
+        aria-label="${esc(name)}を並べ替え（ドラッグ、またはキーボードの↑↓）">≡</span>
+      <span class="nm">${esc(name)}</span><span class="pf">${st ? esc(st.city) : "今はデータがありません"}</span>
+      <button type="button" data-act="del" data-i="${i}" ${n === 1 ? "disabled" : ""} aria-label="削除">✕</button></li>`;
+  }).join("");
+}
+
+// 局は100ほどなので、何も入力していなければ全部を市区町村の順に出す
+function renderResults() {
+  const q = norm(searchEl.value);
+  const hits = Object.entries(DATA.stations)
+    .filter(([code, st]) => !q || norm(`${dispName(code, st)} ${st.city} ${st.type}`).includes(q))
+    .sort((a, b) => a[1].city.localeCompare(b[1].city, "ja") || a[0].localeCompare(b[0]));
+  document.getElementById("results").innerHTML = hits.map(([code, st]) => {
+    const has = CODES.includes(code);
+    const tags = KEYS.filter(k => st.data[k]).map(k => ITEMS[k].name).join("・");
+    return `<li><span class="info"><span class="nm">${esc(dispName(code, st))}</span>
+        <span class="kn">${esc(st.city)}</span>　<span class="kn">${esc(st.type)}</span>
+        <span class="tags">測定: ${esc(tags)}</span></span>
+      <button type="button" data-add="${esc(code)}" ${has ? "disabled" : ""}>${has ? "追加済み" : "追加"}</button></li>`;
+  }).join("") || '<li class="msg">見つかりませんでした</li>';
+}
+
+function openPicker() {
+  if (!DATA) return;   // まだ一度も読めていない
+  pickerDirty = false;
+  picker.classList.add("open");
+  document.body.style.overflow = "hidden";
+  history.pushState({ picker: true }, "");
+  renderPicked();
+  renderResults();
+}
+function closePicker(fromPopState) {
+  if (!picker.classList.contains("open")) return;
+  picker.classList.remove("open");
+  document.body.style.overflow = "";
+  if (!fromPopState && history.state && history.state.picker) history.back();
+  if (pickerDirty) {
+    saveCodes();
+    render();
+  }
+}
+
+document.getElementById("pick").addEventListener("click", openPicker);
+document.getElementById("picker-close").addEventListener("click", () => closePicker(false));
+picker.addEventListener("click", ev => { if (ev.target === picker) closePicker(false); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closePicker(false); });
+searchEl.addEventListener("input", renderResults);
+
+document.getElementById("picked").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-act]");
+  if (!b) return;
+  const i = +b.dataset.i;
+  if (b.dataset.act === "del" && CODES.length > 1) CODES.splice(i, 1);
+  pickerDirty = true;
+  renderPicked();
+  renderResults();
+});
+
+// ---- ≡ をドラッグして並べ替え（マウスとタッチの両方で動くよう pointer イベントを使う） ----
+const pickedEl = document.getElementById("picked");
+let drag = null;
+let autoScroll = 0;
+
+pickedEl.addEventListener("pointerdown", ev => {
+  const handle = ev.target.closest(".handle");
+  if (!handle || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+  ev.preventDefault();
+  const li = handle.closest("li");
+  drag = { li, id: ev.pointerId, y: ev.clientY };
+  try { handle.setPointerCapture(ev.pointerId); } catch (e) { /* 取れなくてもドラッグは続ける */ }
+  li.classList.add("dragging");
+});
+
+// 指の位置に合わせて、ドラッグ中の行を他の行の間へ動かす
+function moveDragged(clientY) {
+  const others = [...pickedEl.children].filter(li => li !== drag.li);
+  const before = others.find(li => {
+    const r = li.getBoundingClientRect();
+    return clientY < r.top + r.height / 2;
+  });
+  if (before) {
+    if (drag.li.nextElementSibling !== before) pickedEl.insertBefore(drag.li, before);
+  } else if (pickedEl.lastElementChild !== drag.li) {
+    pickedEl.appendChild(drag.li);
+  }
+}
+
+// 画面の上下の端に近づいたら自動でスクロール
+function scrollStep() {
+  if (!drag || !autoScroll) { autoScroll = 0; return; }
+  picker.scrollTop += autoScroll;
+  moveDragged(drag.y);
+  requestAnimationFrame(scrollStep);
+}
+
+pickedEl.addEventListener("pointermove", ev => {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.y = ev.clientY;
+  moveDragged(ev.clientY);
+  const edge = 70, h = window.innerHeight;
+  const speed = ev.clientY < edge ? -8 : ev.clientY > h - edge ? 8 : 0;
+  if (speed && !autoScroll) { autoScroll = speed; requestAnimationFrame(scrollStep); }
+  else autoScroll = speed;
+});
+
+function endDrag(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.li.classList.remove("dragging");
+  drag = null;
+  autoScroll = 0;
+  const order = [...pickedEl.children].map(li => CODES[+li.dataset.i]);
+  if (order.some((st, i) => st !== CODES[i])) {
+    CODES = order;
+    pickerDirty = true;
+  }
+  renderPicked();
+}
+pickedEl.addEventListener("pointerup", endDrag);
+pickedEl.addEventListener("pointercancel", endDrag);
+
+// キーボードでも並べ替えできるように（≡ にフォーカスして ↑↓）
+pickedEl.addEventListener("keydown", ev => {
+  const handle = ev.target.closest(".handle");
+  if (!handle || (ev.key !== "ArrowUp" && ev.key !== "ArrowDown")) return;
+  ev.preventDefault();
+  const i = +handle.closest("li").dataset.i;
+  const j = ev.key === "ArrowUp" ? i - 1 : i + 1;
+  if (j < 0 || j >= CODES.length) return;
+  [CODES[i], CODES[j]] = [CODES[j], CODES[i]];
+  pickerDirty = true;
+  renderPicked();
+  pickedEl.children[j].querySelector(".handle").focus();
+});
+document.getElementById("results").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-add]");
+  if (!b || CODES.includes(b.dataset.add)) return;
+  CODES.push(b.dataset.add);
+  pickerDirty = true;
+  renderPicked();
+  renderResults();
+});
+document.getElementById("picker-reset").addEventListener("click", () => {
+  CODES = DEFAULT_CODES.slice();
+  pickerDirty = true;
+  renderPicked();
+  renderResults();
+});
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (chartData && modal.classList.contains("open")) drawCharts(); }, 150);
+});
+
+document.getElementById("reload").addEventListener("click", update);
+update();
+setInterval(update, REFRESH_MS);
+// スマホでタブに戻ってきたときにすぐ最新にする
+document.addEventListener("visibilitychange", () => { if (!document.hidden) update(); });
+</script>
+</body>
+</html>
