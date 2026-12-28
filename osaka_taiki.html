@@ -260,7 +260,7 @@
       <tbody id="rows"></tbody>
     </table>
   </div>
-  <p class="note">測定局の行をタップすると過去24時間のグラフを表示します。「-」は欠測、空欄はその局で測っていない項目です。選んだ局のどこでも測っていない項目は、列ごと出しません。最高・最低気温は、その日の1時間値の中での最高・最低です。<br>
+  <p class="note">測定局の行をタップすると過去24時間のグラフを表示します。「-」は欠測、空欄はその局で測っていない項目です。選んだ局のどこでも測っていない項目は、列ごと出しません。最高・最低気温は、その日の1時間値の中での最高・最低です。日射量は1時間の合計（MJ/m²）を平均の強さ（W/m²）に直しています。<br>
     データ出典: 大阪府環境農林水産部「<a href="https://taiki.kankyo.pref.osaka.jp/">大阪府の大気情報</a>」の速報値（1時間値）を加工して作成。あとで訂正されることがあります。</p>
 </main>
 
@@ -348,7 +348,8 @@ const ITEMS = {
   wd:   { name: "風向", unit: "", div: 1, digits: 0 },
   ws:   { name: "風速", unit: "m/s", div: 10, digits: 1 },
   rain: { name: "雨量", unit: "mm", div: 10, digits: 1 },
-  sr:   { name: "日射量", unit: "MJ/m²", div: 100, digits: 2 },
+  // 元は1時間の合計（0.01MJ/m²）。数値予報と比べやすいよう1時間平均の W/m² に直す（1MJ/m² ÷ 3600秒 ≒ 278W/m²）
+  sr:   { name: "日射量", unit: "W/m²", div: 0.36, digits: 0 },
   pm25: { name: "PM2.5", unit: "μg/m³", div: 1, digits: 0 },
   spm:  { name: "SPM", full: "浮遊粒子状物質", unit: "μg/m³", div: 1, digits: 0 },
   ox:   { name: "Ox", full: "光化学オキシダント", unit: "ppb", div: 1, digits: 0 },
@@ -510,7 +511,7 @@ const CHARTS = [
   one("ws", "#257de0", { zero: true, minMax: 3 }),
   { title: "風向", type: "arrows", series: [{ key: "wd", speedKey: "ws" }] },
   one("rain", "#3c7be0", { type: "bar", zero: true, minMax: 1 }),
-  one("sr", "#e0a21c", { type: "bar", zero: true, minMax: 1 }),
+  one("sr", "#e0a21c", { type: "bar", zero: true, minMax: 200 }),
   { title: "粒子状物質", unit: "μg/m³", digits: 0, zero: true, minMax: 20, gapMin: 70, series: [
       { key: "pm25", label: "PM2.5" }, { key: "spm", label: "SPM", dash: "6 4" } ] },
   one("ox", "#7d5bd6", { zero: true, minMax: 40 }),
