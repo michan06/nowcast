@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: 大阪府の大気情報（項目別ダウンロード: 気温・湿度）
+      - name: "大阪府の大気情報（項目別ダウンロード: 気温・湿度）"
         run: |
           d1=$(TZ=Asia/Tokyo date -d yesterday +%Y年%m月%d日)
           d2=$(TZ=Asia/Tokyo date +%Y年%m月%d日)
@@ -27,7 +27,7 @@ jobs:
             iconv -f CP932 -t UTF-8 out.csv | grep '北千里' || echo "北千里の行なし"
           done
 
-      - name: そらまめくん API（data_search）
+      - name: "そらまめくん API（data_search）"
         if: always()
         run: |
           ym=$(TZ=Asia/Tokyo date +%Y%m)
@@ -36,7 +36,7 @@ jobs:
           echo "HTTP $code, $(wc -c < api.json) bytes"
           tail -c 300 api.json; echo
 
-      - name: そらまめくん 毎時CSV
+      - name: "そらまめくん 毎時CSV"
         if: always()
         run: |
           latest=$(curl -sS -m 30 https://soramame.env.go.jp/data/sokutei/noudoAll/metadata.json) || echo "curl failed"
@@ -46,7 +46,7 @@ jobs:
           echo "HTTP $code, $(wc -c < n.csv) bytes"
           grep '^27205080' n.csv || echo "北千里の行なし"
 
-      - name: 吹田市の大気環境情報（http のみ）
+      - name: "吹田市の大気環境情報（http のみ）"
         if: always()
         run: |
           code=$(curl -sS -m 30 -o top.html -w '%{http_code}' http://www.kankyo-suita.jp/index.php) || echo "curl failed"
